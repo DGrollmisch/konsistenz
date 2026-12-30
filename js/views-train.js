@@ -1,11 +1,12 @@
 import { useState, useEffect, useMemo } from '../vendor/preact.js';
 import { html, I, soft, Body, Thumb, fmtSet, toast, Picker, Back, Sheet } from './ui.js';
 import { useStore, exercises, put, del, setKv, makeSet, lastSet, weightsFor, startKg, newId, get } from './store.js';
-import { nextTarget, nextWorkout, adaptWorkout, estimateMinutes, SNACKS, DEFAULT_PLAN, FEEL } from './plan.js';
+import { nextTarget, nextWorkout, adaptWorkout, estimateMinutes, SNACKS, DEFAULT_PLAN, FEEL, REASONS, prescribed } from './plan.js';
 import { usable } from './catalog.js';
 import { blocks, weekSummary, weekStreak, isRecord, lastDaySets, valueOf, muscleLoad, heatOf, volumeByGroup } from './stats.js';
-import { dateKey, addDays, fmtLong, fmtTime, num, fmtDur } from './dates.js';
+import { dateKey, addDays, daysBetween, fmtLong, fmtTime, num, fmtDur } from './dates.js';
 import { ExerciseSheet, MuscleInfo } from './views-learn.js';
+import { assess, easeIn } from './coach.js';
 import * as ai from './ai.js';
 import { buzz } from './native.js';
 
@@ -81,9 +82,9 @@ const upcoming = (state) => {
   const w = nextWorkout(state.plan, state.sessions);
   return state.nextUp?.plan === w.id ? { ...w, items: state.nextUp.items, byClaude: true } : w;
 };
-const targetFor = (state, ex, item, skipSession = null) => (item.value
+const targetFor = (state, ex, item, skipSession = null) => (prescribed(item, state.sets.filter((s) => s.session !== skipSession))
   ? { value: item.value, kg: item.kg ?? null, why: item.why || 'Von Claude geplant' }
-  : nextTarget(ex, lastDaySets(state.sets.filter((s) => s.session !== skipSession), ex.id), weightsFor(ex), state.settings.equipment));
+  : (() => { const last = lastDaySets(state.sets.filter((s) => s.session !== skipSession), ex.id); return easeIn(nextTarget(ex, last, weightsFor(ex), state.settings.equipment), ex, last.length ? daysBetween(last[0].date, dateKey()) : null, weightsFor(ex)); })());
 const fmtTarget = (ex, t) => `${t.value}${ex.metric === 'secs' ? ' s' : ''}${t.kg ? ` mit ${num(t.kg, 2)} kg` : ''}`;
 
 export const Today = ({ go }) => {
@@ -93,7 +94,7 @@ export const Today = ({ go }) => {
   const load = useMemo(() => muscleLoad(state, map, from, today), [state.sets, state.runs, state.custom, today]);
   const week = useMemo(() => weekSummary(state, map, today), [state.sets, state.runs, state.custom, today]);
   const streak = useMemo(() => weekStreak(state, state.settings.goal, today), [state.sets, state.settings.goal, today]);
-  const next = upcoming(state), doneToday = blocks(sets).some((b) => b.kind === 'training');
+  const next = upcoming(state), day = useMemo(() => assess(state, map, today).day, [state.sets, state.sessions, state.plan, state.custom, today]);
   // Snack: passt zum Gerät, liegt am längsten zurück, gleichstand nach Bedarf des Hauptmuskels
   const snack = map.get(SNACKS.filter((id) => usable(map.get(id), state.settings.equipment)).map((id) => ({ id, at: lastSet(id)?.ts || 0 })).sort((a, b) => a.at - b.at)[0].id);
   const st = nextTarget(snack, lastDaySets(state.sets, snack.id, today), weightsFor(snack), state.settings.equipment);
@@ -104,8 +105,8 @@ export const Today = ({ go }) => {
     ${sel && html`<${MuscleInfo} m=${sel} load=${load} sets=${state.sets.filter((s) => s.date >= from)} onOpen=${setInfo} />`}
     <${Logger} state=${state} />
     ${state.session ? html`<div class="card row between"><h2>${state.session.name} läuft</h2><button class="btn main" onClick=${() => go('session')}>Weiter</button></div>`
-    : html`<div class="card"><div class="row between"><div><h2>${next.name}</h2><p class="small mute">${doneToday ? 'Als Nächstes, nach einem Tag Pause' : `Dein nächstes Training, etwa ${estimateMinutes(next, map)} Minuten`}${next.byClaude ? ', von Claude geplant' : ''}</p></div>
-      ${!doneToday && html`<button class="btn main" onClick=${() => { begin(next); go('session'); }}>Starten</button>`}</div>
+    : html`<div class="card"><h2>${day.title}</h2><p class="small mute" style="margin:4px 0 14px">${day.text}</p><div class="row between"><div><h3>${next.name}</h3><p class="small mute">${day.go ? '' : 'Als Nächstes, '}etwa ${estimateMinutes(next, map)} Minuten${next.byClaude ? ', von Claude geplant' : ''}</p></div>
+      ${html`<button class=${`btn ${day.go ? 'main' : ''}`} onClick=${() => { begin(next); go('session'); }}>${day.go ? 'Starten' : 'Trotzdem'}</button>`}</div>
       <div class="row" style="justify-content:space-between;margin-top:12px;gap:2px">${next.items.map((i) => map.has(i.ex) && html`<button aria-label=${`${map.get(i.ex).name}, Anleitung`} onClick=${() => setInfo(i.ex)}><${Thumb} ex=${map.get(i.ex)} /></button>`)}</div></div>`}
     <div class="card row"><button aria-label="Anleitung" onClick=${() => setInfo(snack.id)}><${Thumb} ex=${snack} /></button><div class="grow"><h2>${snack.name}</h2><p class="small mute">Für zwischendurch: ${fmtTarget(snack, st)}</p></div><button class="btn" onClick=${() => log(state, snack.id, st.value, st.kg)}>Gemacht</button></div>
     <p class="small mute" style="margin-top:16px">Diese Woche ${week.trainings} von ${state.settings.goal} Trainings und ${week.snacks} ${week.snacks === 1 ? 'Snack' : 'Snacks'}${week.km ? `, ${num(week.km)} km gelaufen` : ''}.${streak > 1 ? ` ${streak} Wochen in Folge am Ziel.` : ''}</p>
@@ -117,6 +118,9 @@ export const Today = ({ go }) => {
 
 export const begin = (workout) => setKv('session', { id: newId(), plan: workout.id, name: workout.name, ts: Date.now(), items: workout.items.map((i) => ({ ...i })) });
 
+// Woran lag es? Mehrere Gründe möglich
+const Reasons = ({ feel, value = [], onChange }) => html`<div style="margin-top:10px"><p class="small mute">Woran lag es?</p><div class="chips">${Object.entries(REASONS[feel]).map(([k, l]) => html`<button class=${value.includes(k) ? 'on' : ''} aria-pressed=${value.includes(k)} onClick=${() => onChange(value.includes(k) ? value.filter((x) => x !== k) : [...value, k])}>${l}</button>`)}</div></div>`;
+
 const SessionItem = ({ state, session, item, idx, onLogged, onInfo }) => {
   const ex = exercises().get(item.ex);
   const done = state.sets.filter((s) => s.session === session.id && s.item === idx).sort((a, b) => a.ts - b.ts);
@@ -125,13 +129,13 @@ const SessionItem = ({ state, session, item, idx, onLogged, onInfo }) => {
   const patch = (p) => setKv('session', { ...session, items: session.items.map((it, i) => (i === idx ? { ...it, ...p } : it)) });
   const full = done.length >= item.sets, feel = done.at(-1)?.feel;
   const cell = (val, unit, less, more, l1, l2) => html`<button class="step" aria-label=${l1} onClick=${less}><${I} n="minus" /></button><span class="num grow" style="text-align:center;font-size:20px;font-weight:650">${val}<span class="unit" style="display:inline;margin-left:4px">${unit}</span></span><button class="step" aria-label=${l2} onClick=${more}><${I} n="plus" /></button>`;
-  return html`<section class="card"><div class="row"><button aria-label=${`Anleitung zu ${ex.name}`} onClick=${onInfo}><${Thumb} ex=${ex} size=${60} /></button><div class="grow"><h2>${ex.name}</h2><p class="small mute">${item.sets} × ${fmtTarget(ex, target)}${ex.side ? ' je Seite' : ''}</p><p class="small mute">${target.why}</p></div></div>
+  return html`<section class="card"><div class="row"><button aria-label=${`Anleitung zu ${ex.name}`} onClick=${onInfo}><${Thumb} ex=${ex} size=${60} /></button><div class="grow"><h2>${ex.name}</h2><p class="small mute">${item.sets} × ${fmtTarget(ex, target)}${ex.side ? ' je Seite' : ''}, ${item.rest || state.settings.rest} s Pause</p><p class="small mute">${target.why}</p></div></div>
     <div class="row" style="gap:18px"><button class="link small" onClick=${onInfo}>Anleitung</button>${!done.length && html`<button class="link small" onClick=${() => setSwap(true)}>Tauschen</button>`}</div>
     ${done.map((s, i) => html`<div class="set"><span class="grow mute">Satz ${i + 1}</span><b class="num">${fmtSet(s)}</b><button class="icon" style="margin-right:-12px" aria-label=${`Satz ${i + 1} löschen`} onClick=${() => del('sets', s.id)}><${I} n="close" /></button></div>`)}
     ${!full ? html`<div class="row" style="gap:0;margin-top:4px">${cell(v, ex.metric === 'secs' ? 's' : '×', () => setV(Math.max(1, v - inc(ex))), () => setV(v + inc(ex)), 'Weniger', 'Mehr')}${ex.load && cell(num(kg, 2), 'kg', () => setKg(kgStep(ex, kg, -1)), () => setKg(kgStep(ex, kg, 1)), 'Leichter', 'Schwerer')}
       <button class="ok" style="margin-left:8px" aria-label=${`Satz ${done.length + 1} eintragen`} onClick=${() => { log(state, ex.id, v, kg, { session: session.id, item: idx }); onLogged(); }}><${I} n="check" /></button></div>`
-    : html`<p class="small" style="margin:8px 0">Wie war das?</p><div class="feel">${Object.entries(FEEL).map(([k, l]) => html`<button class=${feel === k ? 'on' : ''} aria-pressed=${feel === k} onClick=${() => put('sets', { ...done.at(-1), feel: k })}>${l}</button>`)}</div><button class="link small" onClick=${() => patch({ sets: item.sets + 1 })}>Noch ein Satz</button>`}
-    ${swap && html`<${Picker} title="Übung tauschen" onClose=${() => setSwap(false)} onPick=${(id) => { patch({ ex: id, value: null, kg: null, why: null }); setSwap(false); }} />`}
+    : html`<p class="small" style="margin:8px 0">Wie war das?</p><div class="feel">${Object.entries(FEEL).map(([k, l]) => html`<button class=${feel === k ? 'on' : ''} aria-pressed=${feel === k} onClick=${() => put('sets', { ...done.at(-1), feel: k, because: [] })}>${l}</button>`)}</div>${REASONS[feel] && html`<${Reasons} feel=${feel} value=${done.at(-1).because} onChange=${(because) => put('sets', { ...done.at(-1), because })} />`}<button class="link small" onClick=${() => patch({ sets: item.sets + 1 })}>Noch ein Satz</button>`}
+    ${swap && html`<${Picker} title="Übung tauschen" onClose=${() => setSwap(false)} onPick=${(id) => { patch({ ex: id, value: null, kg: null, why: null, at: null }); setSwap(false); }} />`}
   </section>`;
 };
 
@@ -140,9 +144,15 @@ const Summary = ({ sum, go }) => {
   const state = useStore(), map = exercises();
   const [busy, setBusy] = useState(false), [res, setRes] = useState(null), [err, setErr] = useState(null), [taken, setTaken] = useState(false);
   const v = volumeByGroup(sum.sets, map), heat = Object.fromEntries(Object.entries(v).map(([k, n]) => [k, n / 3]));
-  const ask = async () => { setBusy(true); setErr(null); try { setRes(await ai.debrief(state, map, sum)); } catch (e) { setErr(e.message); } setBusy(false); };
+  // Rückmeldung zur ganzen Einheit, sofort gespeichert
+  const rec = state.sessions.find((x) => x.id === sum.id) || {};
+  const save = (p) => put('sessions', { ...rec, ...p });
+  const ask = async () => { setBusy(true); setErr(null); try { setRes(await ai.debrief(state, map, { ...sum, feedback: { gefuehl: FEEL[rec.feel] || null, grund: (rec.because || []).map((k) => REASONS[rec.feel]?.[k]), notiz: rec.note || '' } })); } catch (e) { setErr(e.message); } setBusy(false); };
   return html`<div><h1>Geschafft</h1><p class="mute">${sum.sets.length} ${sum.sets.length === 1 ? 'Satz' : 'Sätze'} in ${Math.max(1, Math.round(sum.duration / 60))} ${sum.duration < 90 ? 'Minute' : 'Minuten'}</p>
     <div style="margin-top:16px"><${Body} heat=${heat} h=${230} /></div>
+    <section class="sec"><h2>Wie war das Training insgesamt?</h2><div class="feel" style="margin-top:8px">${Object.entries(FEEL).map(([k, l]) => html`<button class=${rec.feel === k ? 'on' : ''} aria-pressed=${rec.feel === k} onClick=${() => save({ feel: k, because: [] })}>${l}</button>`)}</div>
+      ${REASONS[rec.feel] && html`<${Reasons} feel=${rec.feel} value=${rec.because} onChange=${(because) => save({ because })} />`}
+      <label class="field" style="margin-top:12px">Was ist dir aufgefallen?<input value=${rec.note || ''} placeholder="Linke Schulter war steif" onChange=${(e) => save({ note: e.target.value })} /></label></section>
     ${sum.changes.length > 0 && html`<section class="sec"><h2>Beim nächsten Mal</h2><ul>${sum.changes.map((c) => html`<li>${c}</li>`)}</ul></section>`}
     ${ai.getKey() && !res && html`<button class="btn wide" style="margin-top:20px" disabled=${busy} onClick=${ask}>${busy ? 'Claude sieht sich dein Training an …' : 'Rückmeldung von Claude'}</button>`}${err && html`<p class="bad small" style="margin-top:8px">${err}</p>`}
     ${res && html`<section class="card"><h2>${res.urteil}</h2><p style="margin-top:8px">${res.text}</p>${res.next && html`<h3 style="margin-top:14px">Vorschlag für ${res.next.name}</h3><ul>${res.next.items.map((i) => html`<li>${i.sets} × ${fmtTarget(map.get(i.ex), i)} ${map.get(i.ex).name}. <span class="mute">${i.why}</span></li>`)}</ul>
@@ -177,7 +187,7 @@ export const Session = ({ go }) => {
   };
   return html`<div><${Back} title=${s.name} onBack=${() => go('home')}><span class="num mute">${fmtDur((Date.now() - s.ts) / 1000)}</span><//>
     ${!mine.length && html`<p class="small mute" style="margin-top:8px">Erst zwei Minuten warm werden: Arme und Hüfte kreisen, zehn lockere Kniebeugen.</p>`}
-    ${s.items.map((it, i) => html`<${SessionItem} key=${`${i}${it.ex}`} state=${state} session=${s} item=${it} idx=${i} onInfo=${() => setInfo(it.ex)} onLogged=${() => setUntil(Date.now() + state.settings.rest * 1000)} />`)}
+    ${s.items.map((it, i) => html`<${SessionItem} key=${`${i}${it.ex}`} state=${state} session=${s} item=${it} idx=${i} onInfo=${() => setInfo(it.ex)} onLogged=${() => setUntil(Date.now() + (it.rest || state.settings.rest) * 1000)} />`)}
     ${left > 0 && html`<div class="timer row between"><span class="num">Pause ${fmtDur(left)}</span><button class="link" style="color:inherit" onClick=${() => setUntil(0)}>Überspringen</button></div>`}
     <button class="btn main wide" style="margin-top:18px" onClick=${end}>${mine.length ? 'Training beenden' : 'Abbrechen'}</button>
     ${info && html`<${ExerciseSheet} id=${info} onClose=${() => setInfo(null)} />`}</div>`;
@@ -203,9 +213,9 @@ export const Plan = ({ go }) => {
   return html`<div><h1>Dein Plan</h1><p class="mute" style="margin-top:4px">Reihum, mit einem Tag Pause dazwischen. Nach jedem Training passe ich ihn an.</p>
     ${state.session && html`<button class="btn main wide" style="margin-top:14px" onClick=${() => go('session')}>${state.session.name} fortsetzen</button>`}
     ${state.plan.map((p) => { const w = p.id === next.id ? next : p; return html`<section class="card"><div class="row between"><div><h2>${w.name}</h2><p class="small mute">${w.id === next.id ? 'Als Nächstes, ' : ''}etwa ${estimateMinutes(w, map)} Minuten</p></div><button class="icon" aria-label=${`${w.name} bearbeiten`} onClick=${() => setEdit(p)}><${I} n="edit" /></button></div>
-      ${w.items.map((i) => { const ex = map.get(i.ex); return ex && html`<button class="opt" style="min-height:54px" onClick=${() => setInfo(i.ex)}><${Thumb} ex=${ex} /><span class="grow">${ex.name}</span><span class="mute num small">${i.sets} × ${fmtTarget(ex, targetFor(state, ex, i))}</span></button>`; })}
+      ${w.items.map((i) => { const ex = map.get(i.ex); return ex && html`<button class="opt" style="min-height:54px" onClick=${() => setInfo(i.ex)}><${Thumb} ex=${ex} /><span class="grow">${ex.name}</span><span class="mute num small" style="text-align:right">${i.sets} × ${fmtTarget(ex, targetFor(state, ex, i))}<br />${i.rest || state.settings.rest} s Pause</span></button>`; })}
       ${!state.session && html`<button class=${`btn wide ${w.id === next.id ? 'main' : ''}`} style="margin-top:10px" onClick=${() => { begin(w); go('session'); }}>Starten</button>`}</section>`; })}
-    <div class="stack" style="margin-top:16px"><button class="btn" onClick=${() => setLib(true)}>Alle Übungen und Anleitungen</button><button class="btn" onClick=${() => setEdit({ id: newId(), name: 'Neue Einheit', items: [] })}>Neue Einheit</button>
+    <div class="stack" style="margin-top:16px"><button class="btn" onClick=${() => go('coach', 'Stell mir einen neuen Trainingsplan zusammen, passend zu meinen letzten Wochen.')}>Neuen Plan vom Coach</button><button class="btn" onClick=${() => setLib(true)}>Alle Übungen und Anleitungen</button><button class="btn" onClick=${() => setEdit({ id: newId(), name: 'Neue Einheit', items: [] })}>Neue Einheit</button>
       <button class="link" onClick=${() => confirm('Deinen Plan durch den Standardplan ersetzen?') && setKv('plan', DEFAULT_PLAN)}>Standardplan wiederherstellen</button></div>
     ${lib && html`<${Picker} title="Übungen" onClose=${() => setLib(false)} onPick=${setInfo} />`}
     ${info && html`<${ExerciseSheet} id=${info} onClose=${() => setInfo(null)} />`}

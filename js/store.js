@@ -59,11 +59,11 @@ export const load = async () => {
     });
   }
   const lists = await Promise.all(STORES.map(readAll));
-  const [custom, plan, settings, activeRun, session, nextUp] = await Promise.all(['custom', 'plan', 'settings', 'activeRun', 'session', 'nextUp'].map(readKv));
+  const [custom, plan, settings, activeRun, session, nextUp, chat] = await Promise.all(['custom', 'plan', 'settings', 'activeRun', 'session', 'nextUp', 'chat'].map(readKv));
   state = {
     ...Object.fromEntries(STORES.map((s, i) => [s, lists[i]])),
     custom: custom || [], plan: plan || DEFAULT_PLAN, settings: { ...DEFAULT_SETTINGS, ...settings },
-    activeRun: activeRun || null, session: session || null, nextUp: nextUp || null,
+    activeRun: activeRun || null, session: session || null, nextUp: nextUp || null, chat: chat || [],
   };
   navigator.storage?.persist?.().catch(() => {});
   await drainWidget();

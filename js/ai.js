@@ -1,7 +1,8 @@
 // Claude-Anbindung. Der Schlüssel bleibt auf dem Gerät und geht nur an api.anthropic.com.
 import { MUSCLES, usable, musclesOf } from './catalog.js';
 import { aiSummary, scores } from './stats.js';
-import { nextWorkout, nextTarget } from './plan.js';
+import { nextWorkout, nextTarget, reasonText } from './plan.js';
+import { coachBrief } from './coach.js';
 import { okPlan } from './migrate.js';
 import { dateKey, addDays } from './dates.js';
 
@@ -20,7 +21,7 @@ const ERRORS = {
   429: 'Zu viele Anfragen. Bitte kurz warten.', 529: 'Claude ist gerade überlastet. Bitte gleich noch einmal versuchen.',
 };
 
-const ask = async ({ model, system, content, schema, effort }) => {
+const ask = async ({ model, system, content, messages, schema, effort }) => {
   const key = getKey();
   if (!key) throw new Error('Kein API-Schlüssel hinterlegt.');
   let res;
@@ -28,7 +29,7 @@ const ask = async ({ model, system, content, schema, effort }) => {
     res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21', 'anthropic-dangerous-direct-browser-access': 'true' },
-      body: JSON.stringify({ model, max_tokens: 16000, system, output_config: { effort, format: { type: 'json_schema', schema } }, messages: [{ role: 'user', content }] }),
+      body: JSON.stringify({ model, max_tokens: 16000, system, output_config: { effort, format: { type: 'json_schema', schema } }, messages: messages || [{ role: 'user', content }] }),
       signal: AbortSignal.timeout(180000),
     });
   } catch (e) { throw new Error(e.name === 'TimeoutError' ? 'Claude hat zu lange gebraucht.' : 'Keine Verbindung zu Claude. Bist du offline?'); }
@@ -44,24 +45,11 @@ const ask = async ({ model, system, content, schema, effort }) => {
 const available = (state, exMap) => new Map([...exMap].filter(([, e]) => usable(e, state.settings.equipment)));
 const exList = (exMap) => [...exMap.values()].map((e) => `${e.id}: ${e.name} (${e.metric === 'secs' ? 'Sekunden' : 'Wiederholungen'}${e.load ? ', mit kg' : ''}; ${musclesOf(e).filter(([, v]) => v >= 0.5).map(([k]) => MUSCLES[k].name).join(', ')})`).join('\n');
 
-export const parseEntry = async (text, exMap, model) => {
-  const out = await ask({
-    model, effort: 'low',
-    system: `Du wandelst kurze deutsche Trainingsnotizen in einzelne Sätze um. "3x12" sind drei Einträge mit je 12. Gewicht in kg pro Hantel oder Kettlebell, sonst null. Nimm die Übung, die am besten passt. Fehlt die Variante, nimm die Grundform. Erfinde keine Zahlen: Was keine Übung aus der Liste ist oder keine Anzahl hat, kommt wörtlich in "unklar". daysAgo ist 0 für heute, 1 für gestern.\n\nÜbungen:\n${exList(exMap)}`,
-    content: text,
-    schema: obj({ saetze: list(obj({ ex: { type: 'string', enum: [...exMap.keys()] }, value: { type: 'number' }, kg: { type: ['number', 'null'] }, daysAgo: { type: 'integer' } })), unklar: list(str) }),
-  });
-  return {
-    sets: out.saetze.filter((s) => exMap.has(s.ex) && s.value > 0 && s.value <= 3600 && s.daysAgo >= 0 && s.daysAgo <= 31 && (s.kg === null || (s.kg >= 0 && s.kg <= 300))).slice(0, 60),
-    unclear: out.unklar,
-  };
-};
-
-const COACH = `Du bist ein erfahrener, nüchterner Krafttrainer und duzt. Ziel: Muskelmasse wieder aufbauen und fitter werden, zu Hause mit Körpergewicht, Hanteln und Kettlebells. Einstieg nach längerer Pause mit wenig Gewicht. Rahmen: etwa drei Einheiten pro Woche mit je rund 30 Minuten, dazwischen kleine Snacks, dazu Laufen.
+const COACH = `Du bist ein erfahrener, nüchterner Krafttrainer und duzt. Ziel: Kraft und Muskelmasse wieder aufbauen, fitter werden und einen athletischen, ausgewogenen Körper bekommen, zu Hause mit Körpergewicht, Hanteln und Kettlebells. Einstieg nach längerer Pause mit wenig Gewicht. Rahmen: etwa drei Einheiten pro Woche mit je rund 30 Minuten, dazwischen kleine Snacks, dazu Laufen.
 Grundsätze: rund 10 Sätze pro Muskelgruppe und Woche als Ziel, mindestens zweimal pro Woche jede Gruppe, Ziehen mindestens so viel wie Drücken, doppelte Steigerung (erst Wiederholungen, dann Gewicht).
-Beurteile ehrlich Leistung und Konsistenz: lobe nur, was die Daten zeigen, und benenne, was fehlt. Die Rückmeldungen leicht, passt und schwer sind wichtig für die nächste Belastung. Übungen vier bis sechs Wochen beibehalten, damit Fortschritt messbar bleibt.\nStütze dich nur auf die Daten. Wenn sie für eine Aussage zu dünn sind, sag das. Keine Diagnosen. Bei Schmerzen, die bleiben oder ausstrahlen, an Arzt oder Physiotherapie verweisen. Schreibe kurz und klar, ohne Floskeln und ohne Markdown.`;
+Denke wie ein Personal Trainer, der die letzten Wochen kennt: Wie lange ist das letzte Training her, welche Muskeln waren dran und sind noch nicht erholt, wie verläuft die Leistung, wo steckt ein Plateau und woran liegt es wahrscheinlich? "trainer_befund" enthält diese Punkte bereits berechnet. Plane keine Hauptübung für Muskeln, die noch nicht erholt sind, und steige nach längerer Pause leichter ein. Bei einem Plateau nenne eine Ursache, die zu den Daten passt, und genau eine Änderung.\nBeurteile ehrlich Leistung und Konsistenz: lobe nur, was die Daten zeigen, und benenne, was fehlt. Die Rückmeldungen leicht, passt und schwer sind wichtig für die nächste Belastung. Übungen vier bis sechs Wochen beibehalten, damit Fortschritt messbar bleibt.\nStütze dich nur auf die Daten. Wenn sie für eine Aussage zu dünn sind, sag das. Keine Diagnosen. Bei Schmerzen, die bleiben oder ausstrahlen, an Arzt oder Physiotherapie verweisen. Schreibe kurz und klar, ohne Floskeln und ohne Markdown.`;
 
-const context = (state, exMap, from, to) => JSON.stringify({ heute: dateKey(), trainingsziel_pro_woche: state.settings.goal, vorhandene_gewichte: state.settings.weights, plan: state.plan, geraete: state.settings.equipment, kennzahlen_0_bis_100: scores(state, exMap), muskeln: Object.fromEntries(Object.entries(MUSCLES).map(([k, g]) => [k, `${g.name}, Ziel ${g.target} Sätze`])), daten: aiSummary(state, exMap, from, to) });
+const context = (state, exMap, from, to) => JSON.stringify({ heute: dateKey(), trainingsziel_pro_woche: state.settings.goal, vorhandene_gewichte: state.settings.weights, plan: state.plan, geraete: state.settings.equipment, trainer_befund: coachBrief(state, exMap), kennzahlen_0_bis_100: scores(state, exMap), muskeln: Object.fromEntries(Object.entries(MUSCLES).map(([k, g]) => [k, `${g.name}, Ziel ${g.target} Sätze`])), daten: aiSummary(state, exMap, from, to) });
 
 export const analyse = async (state, exMap, from, to) => {
   const ids = [...new Set(state.sets.filter((s) => s.date >= from && s.date <= to).map((s) => s.ex))].filter((id) => exMap.has(id));
@@ -73,33 +61,64 @@ export const analyse = async (state, exMap, from, to) => {
   return { ...out, grafiken: out.grafiken.filter((id) => ids.includes(id)).slice(0, 2), from, to };
 };
 
-export const advise = async (state, all, question) => {
-  const exMap = available(state, all);
-  const to = dateKey();
-  const planSchema = list(obj({ name: str, uebungen: list(obj({ ex: { type: 'string', enum: [...exMap.keys()] }, saetze: { type: 'integer' } })) }));
+// Vorgeschlagene Mengen begrenzen: bekannte Übungen, sinnvolle Zahlen, vorhandene Gewichte, höchstens das Anderthalbfache des Bisherigen
+const cleanItems = (list, exMap, state) => list.filter((e) => exMap.has(e.ex) && e.saetze >= 1 && e.saetze <= 6 && e.wert >= 1 && e.wert <= 180).slice(0, 9).map((e) => {
+  const ex = exMap.get(e.ex), best = Math.max(0, ...state.sets.filter((s) => s.ex === e.ex).map((s) => s.kg || 0));
+  const own = ex.load ? state.settings.weights[ex.load] || [] : [];
+  // Ohne Erfahrungswert und ohne hinterlegte Gewichte bleibt es beim leichten Einstieg
+  let kg = ex.load && e.kg > 0 ? (best ? Math.min(e.kg, best * 1.5) : Math.min(e.kg, own.length ? 300 : ex.load === 'kettlebell' ? 12 : 8)) : null;
+  if (kg && own.length) kg = Math.max(...own.filter((w) => w <= kg), Math.min(...own));
+  return { ex: e.ex, sets: e.saetze, value: e.wert, kg, rest: Math.min(240, Math.max(20, e.pause || state.settings.rest)), why: e.warum };
+});
+const itemSchema = (exMap) => obj({ ex: { type: 'string', enum: [...exMap.keys()] }, saetze: { type: 'integer' }, wert: { type: 'integer' }, kg: { type: ['number', 'null'] }, pause: { type: 'integer' }, warum: str });
+
+// Gespräch mit dem Coach. Er kann antworten, gemachte Sätze erkennen und einen kompletten Plan vorschlagen.
+// messages: [{ role: 'user' | 'assistant', text }]
+export const chat = async (state, all, messages) => {
+  const exMap = available(state, all), to = dateKey();
+  const recent = messages.slice(-16);
+  while (recent[0]?.role === 'assistant') recent.shift();
   const out = await ask({
-    model: state.settings.model, effort: 'medium', system: COACH,
-    content: `${context(state, all, addDays(to, -55), to)}\n\nVerfügbare Übungen:\n${exList(exMap)}\n\nFrage: ${question}\n\nAntworte in höchstens 150 Wörtern. Fülle "plan" nur, wenn eine Änderung des Trainingsplans gefragt oder klar sinnvoll ist, dann mit dem vollständigen neuen Plan. Sonst bleibt "plan" leer.`,
-    schema: obj({ antwort: str, plan: planSchema }),
+    model: state.settings.model, effort: 'medium',
+    system: `${COACH}
+
+Du chattest mit dem Menschen in der App. Antworte in "antwort" kurz, meist unter 100 Wörtern, und stelle höchstens eine Rückfrage. Fehlen dir wichtige Angaben wie vorhandene Gewichte oder Beschwerden, frag danach.
+
+"saetze": nur wenn jemand schreibt, was er gerade oder früher gemacht hat. "3x12" sind drei Einträge mit je 12. Gewicht in kg pro Hantel oder Kettlebell, sonst null. daysAgo 0 heißt heute. Erfinde keine Zahlen und trage nichts zweimal ein, was im Gespräch schon vorkam. Sonst leer.
+
+"plan": nur wenn ein neuer oder geänderter Trainingsplan gewünscht oder klar nötig ist, dann immer vollständig zum Abarbeiten: alle Einheiten der Woche in sinnvoller Reihenfolge, je Übung Sätze, "wert" als Wiederholungen oder Sekunden, kg (null ohne Gewicht), Pause in Sekunden und ein kurzer Grund. Grobübungen zuerst. Etwa 100 Sekunden pro Satz einrechnen. Wähle Gewichte aus den vorhandenen, bei Unbekanntem leicht. Danach steigert die App selbst anhand der Rückmeldungen. Die App zeigt Sätze und Plan zum Bestätigen an, behaupte also nicht, sie seien schon übernommen. Sonst leer.
+
+Verfügbare Übungen:
+${exList(exMap)}
+
+Aktuelle Daten:
+${context(state, all, addDays(to, -55), to)}`,
+    messages: recent.map((m) => ({ role: m.role, content: m.text })),
+    schema: obj({
+      antwort: str,
+      saetze: list(obj({ ex: { type: 'string', enum: [...all.keys()] }, value: { type: 'number' }, kg: { type: ['number', 'null'] }, daysAgo: { type: 'integer' } })),
+      plan: list(obj({ name: str, uebungen: list(itemSchema(exMap)) })),
+    }),
   });
-  const plan = out.plan.map((w, i) => ({ id: `ki_${Date.now()}_${i}`, name: w.name, items: w.uebungen.map((u) => ({ ex: u.ex, sets: u.saetze })) }));
-  return { text: out.antwort, plan: okPlan(plan, new Set(exMap.keys())) ? plan : null };
+  const at = Date.now();
+  const plan = out.plan.slice(0, 7).map((w, i) => ({ id: `ki_${at}_${i}`, name: w.name, items: cleanItems(w.uebungen, exMap, state).map((x) => ({ ...x, at })) })).filter((w) => w.items.length);
+  return {
+    text: out.antwort,
+    sets: out.saetze.filter((s) => all.has(s.ex) && s.value > 0 && s.value <= 3600 && s.daysAgo >= 0 && s.daysAgo <= 31 && (s.kg === null || (s.kg >= 0 && s.kg <= 300))).slice(0, 60),
+    plan: okPlan(plan, new Set(exMap.keys())) ? plan : null,
+  };
 };
 
 // Nach dem Training: ehrliche Einschätzung und die nächste Einheit mit konkreten Vorgaben
 export const debrief = async (state, all, sum) => {
   const exMap = available(state, all), to = dateKey(), next = nextWorkout(state.plan, state.sessions);
   const basis = next.items.map((i) => { const ex = all.get(i.ex); const last = state.sets.filter((s) => s.ex === i.ex).sort((a, b) => a.ts - b.ts); const day = last.at(-1)?.date; const t = nextTarget(ex, last.filter((s) => s.date === day), ex.load ? state.settings.weights[ex.load] : [], state.settings.equipment); return { ex: i.ex, saetze: i.sets, wert: t.value, kg: t.kg, grund: t.why }; });
-  const heute = sum.sets.map((s) => ({ uebung: all.get(s.ex)?.name, wert: s.secs || s.reps, kg: s.kg, gefuehl: s.feel || null }));
+  const heute = sum.sets.map((s) => ({ uebung: all.get(s.ex)?.name, wert: s.secs || s.reps, kg: s.kg, gefuehl: s.feel || null, grund: reasonText(s.feel, s.because) }));
   const out = await ask({
     model: state.settings.model, effort: 'medium', system: COACH,
-    content: `${context(state, all, addDays(to, -41), to)}\n\nGerade beendet (${sum.name}, ${Math.round(sum.duration / 60)} Minuten): ${JSON.stringify(heute)}\n\nNächste Einheit "${next.name}" nach der festen Regel der App: ${JSON.stringify(basis)}\n\nVerfügbare Übungen:\n${exList(exMap)}\n\n"urteil" ist eine kurze Überschrift, "text" höchstens 80 Wörter zu Leistung und Konsistenz. "einheit" ist die nächste Einheit: 4 bis 7 Übungen, höchstens 34 Minuten bei etwa 100 Sekunden pro Satz. Weiche von der Regel nur mit gutem Grund ab und steigere vorsichtig. "wert" sind Wiederholungen oder Sekunden, "warum" ein kurzer Satz.`,
-    schema: obj({ urteil: str, text: str, einheit: list(obj({ ex: { type: 'string', enum: [...exMap.keys()] }, saetze: { type: 'integer' }, wert: { type: 'integer' }, kg: { type: ['number', 'null'] }, warum: str })) }),
+    content: `${context(state, all, addDays(to, -41), to)}\n\nGerade beendet (${sum.name}, ${Math.round(sum.duration / 60)} Minuten): ${JSON.stringify(heute)}\n\nRückmeldung zur Einheit: ${JSON.stringify(sum.feedback || null)}\n\nNächste Einheit "${next.name}" nach der festen Regel der App: ${JSON.stringify(basis)}\n\nVerfügbare Übungen:\n${exList(exMap)}\n\n"urteil" ist eine kurze Überschrift, "text" höchstens 80 Wörter zu Leistung und Konsistenz. "einheit" ist die nächste Einheit: 4 bis 7 Übungen, höchstens 34 Minuten bei etwa 100 Sekunden pro Satz. Weiche von der Regel nur mit gutem Grund ab und steigere vorsichtig. "wert" sind Wiederholungen oder Sekunden, "pause" Sekunden zwischen den Sätzen, "warum" ein kurzer Satz.`,
+    schema: obj({ urteil: str, text: str, einheit: list(itemSchema(exMap)) }),
   });
-  // Vorschläge begrenzen: nur bekannte Übungen, sinnvolle Mengen, höchstens anderthalbfaches bisheriges Gewicht
-  const items = out.einheit.filter((e) => exMap.has(e.ex) && e.saetze >= 1 && e.saetze <= 5 && e.wert >= 1 && e.wert <= 180).slice(0, 8).map((e) => {
-    const ex = exMap.get(e.ex), best = Math.max(0, ...state.sets.filter((s) => s.ex === e.ex).map((s) => s.kg || 0));
-    return { ex: e.ex, sets: e.saetze, value: e.wert, kg: ex.load && e.kg > 0 ? (best ? Math.min(e.kg, best * 1.5) : e.kg) : null, why: e.warum };
-  });
+  const items = cleanItems(out.einheit, exMap, state);
   return { urteil: out.urteil, text: out.text, next: items.length >= 3 ? { id: next.id, name: next.name, items } : null };
 };

@@ -15,6 +15,16 @@ export const SNACKS = ['pushup', 'superman', 'plank', 'db_row', 'ytw', 'bridge',
 
 export const FEEL = { leicht: 'Zu leicht', passt: 'Genau richtig', schwer: 'Zu schwer' };
 
+// Woran es lag. Gespeichert am letzten Satz der Übung und an der Einheit.
+export const REASONS = {
+  leicht: { gewicht: 'Gewicht zu klein', fit: 'Guter Tag', technik: 'Technik sitzt' },
+  schwer: { gewicht: 'Gewicht zu hoch', kraft: 'Muskel war fertig', technik: 'Technik unsicher', puste: 'Außer Puste', muede: 'Müde oder schlecht geschlafen', schmerz: 'Schmerz' },
+};
+export const reasonText = (feel, list) => (list || []).map((k) => REASONS[feel]?.[k]).filter(Boolean).join(', ');
+
+// Vorgaben aus einem Plan gelten, bis die Übung seitdem gemacht wurde. Danach steigert die App selbst weiter.
+export const prescribed = (item, sets) => item.value > 0 && !(item.at && sets.some((s) => s.ex === item.ex && s.ts > item.at));
+
 const keyOf = (ex) => (ex.metric === 'secs' ? 'secs' : 'reps');
 const step = (kg, weights, load, dir) => {
   const list = [...(weights || [])].sort((a, b) => a - b);
@@ -43,6 +53,10 @@ export const nextTarget = (ex, lastSets, weights = [], equipment = null) => {
     return { value: worst + inc, kg, why: `${why}, also langsamer absenken und eine mehr` };
   };
 
+  if (valid.some((s) => s.because?.includes('schmerz'))) {
+    const v = variant(ex.down), less = kg ? step(kg, weights, ex.load, -1) ?? kg : null;
+    return { value: ex.lo, kg: less, ...(v ? { swap: v } : {}), why: 'Schmerz gemeldet, nur machen, wenn es heute schmerzfrei geht' };
+  }
   if (feel === 'schwer') {
     if (worst >= ex.lo) return { value: worst, kg, why: 'War schwer, also noch einmal gleich' };
     const down = ex.load && kg ? step(kg, weights, ex.load, -1) : null;
@@ -86,7 +100,7 @@ export const adaptWorkout = (workout, items, setsOf, exMap, { weights, equipment
     const slot = next.findIndex((n) => n.ex === it.ex);
     const t = nextTarget(ex, sets, ex.load ? weights[ex.load] : [], equipment);
     if (t.swap && slot >= 0 && !next.some((n) => n.ex === t.swap)) {
-      next[slot].ex = t.swap;
+      next[slot] = { ex: t.swap, sets: next[slot].sets, ...(next[slot].rest ? { rest: next[slot].rest } : {}) };
       changes.push(`${exMap.get(t.swap).name} statt ${ex.name}. ${t.why}.`);
     } else changes.push(`${ex.name}: ${t.value}${ex.metric === 'secs' ? ' Sekunden' : ' Wiederholungen'}${t.kg ? ` mit ${String(t.kg).replace('.', ',')} kg` : ''}. ${t.why}.`);
   });

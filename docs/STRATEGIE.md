@@ -13,6 +13,13 @@ Ziel: wieder Muskelmasse aufbauen und fitter werden, mit Körpergewicht, Hanteln
 - **Die Übungen bleiben mehrere Wochen gleich.** Nicht jeden Tag ein neuer Plan, sonst ist Fortschritt nicht messbar.
 - **Ziele pro Muskel und Woche** stehen in `js/catalog.js`: 10 Sätze für Brust und oberen Rücken, 4 bis 8 für die übrigen.
 - **Snacks:** ein einzelner Satz zwischendurch, die Übung, die am längsten zurückliegt.
+- **Der Coach schaut zurück** (`js/coach.js`), auch ohne KI:
+  - Erholung: Muskeln mit mindestens drei Sätzen gestern oder heute gelten als müde. Trifft das den nächsten Plan, rät er zu einer Pause.
+  - Pause: ab 10 Tagen werden die Vorgaben leichter, ab 21 Tagen deutlich.
+  - Plateau: in den letzten drei Wochen nicht besser als in den sechs Wochen davor, bei mindestens drei Trainingstagen in beiden Abschnitten. Der Rat hängt von der wahrscheinlichen Ursache ab: Rückgang, zu schwer, Schlaf, zu wenig Sätze, sonst ein neuer Reiz.
+  - Leichte Woche: nach drei überwiegend zu schweren Trainings oder wenn mehrere Übungen schwächer werden.
+  - Warnung bei einem Sprung von über 60 Prozent in der Wochenmenge und bei schnellem Gewichtsverlust.
+  - Diese Schwellen sind praktische Setzungen, keine Studienwerte.
 - **Gerät:** Hanteln und Kettlebell reichen zum Start. Rudern heißt eine Hantel zum Körper ziehen, ein Rudergerät ist nicht nötig. Bänder lohnen sich vor allem für den Zug von oben und lassen sich später freischalten.
 
 | Einheit | Übungen |
@@ -33,6 +40,8 @@ Ziel: wieder Muskelmasse aufbauen und fitter werden, mit Körpergewicht, Hanteln
 ## Produkt
 
 - **Muskelfigur:** blass heißt kein Training, rot heißt Wochenziel erreicht. Sie zeigt den Trainingsumfang, nicht das Wachstum. Im Verlauf lässt sie sich für jeden Zeitraum ansehen, dann als Schnitt pro Woche.
+- **Rückmeldung mit Grund:** pro Übung und für die ganze Einheit, dazu eine freie Notiz. Gemeldeter Schmerz steht im Coach an erster Stelle.
+- **Chat:** Der Coach kennt Verlauf, Befund und Rückmeldungen. Er kann einen kompletten Plan mit Übungen, Sätzen, Wiederholungen, Gewichten und Pausen vorschlagen und Sätze aus Nachrichten erkennen. Übernommen wird erst auf Tipp. Planvorgaben gelten, bis die Übung einmal gemacht wurde, danach steigert die App selbst. Das Gespräch bleibt auf dem Gerät und ist nicht Teil der Sicherung.
 - **Kennzahlen im Coach:** Konsistenz (Trainings gegen Ziel), Fortschritt (Anteil der Übungen mit Steigerung), Balance (Versorgung aller Muskeln), je über vier Wochen.
 - **Der Coach arbeitet auch ohne KI.** Mit API-Schlüssel beurteilt Claude nach dem Training Leistung und Konsistenz und schlägt die nächste Einheit vor. Gewichte sind dabei auf das Anderthalbfache des bisherigen Höchstwerts begrenzt.
 

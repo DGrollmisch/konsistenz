@@ -1,4 +1,4 @@
-import { useState, useMemo } from '../vendor/preact.js';
+import { useState, useMemo, useEffect, useRef } from '../vendor/preact.js';
 import { html, I, Body, Thumb, fmtSet, toast, Seg, Back, Sheet, Picker, LineChart, Bars, MuscleList, Heat } from './ui.js';
 import { EQUIPMENT, MUSCLES, mainMuscle, usable } from './catalog.js';
 import { ExerciseSheet, MuscleInfo, Lessons } from './views-learn.js';
@@ -9,6 +9,7 @@ import { splits, toGpx } from './geo.js';
 import { makeBackup } from './migrate.js';
 import { saveFile, isNative, pinWidget } from './native.js';
 import * as rec from './run.js';
+import { assess } from './coach.js';
 import * as ai from './ai.js';
 import { DayList } from './views-train.js';
 
@@ -93,32 +94,54 @@ export const Stats = ({ go }) => {
 };
 
 // ---------- Coach
-export const Coach = ({ go }) => {
+// Eine Antwort des Coachs kann Sätze und einen Plan enthalten. Übernommen wird erst auf Tipp.
+const Proposal = ({ m, onDone }) => {
   const state = useStore(), map = exercises();
-  const [text, setText] = useState(''), [draft, setDraft] = useState(null), [q, setQ] = useState(''), [ans, setAns] = useState(null), [busy, setBusy] = useState(null), [err, setErr] = useState(null);
-  const run = async (kind, fn) => { setBusy(kind); setErr(null); try { await fn(); } catch (e) { setErr({ kind, text: e.message }); } setBusy(null); };
-  const read = () => run('entry', async () => setDraft(await ai.parseEntry(text, map, state.settings.model)));
-  const ask = (question) => run('ask', async () => { setAns(null); setAns(await ai.advise(state, map, question)); });
-  const saveAll = () => {
-    const now = Date.now();
-    put('sets', draft.sets.map((s, i) => { const past = s.daysAgo > 0; const ts = past ? new Date(`${addDays(dateKey(), -s.daysAgo)}T12:00:00`).getTime() + i * 1000 : now - (draft.sets.length - 1 - i) * 1000; return makeSet(s.ex, Math.round(s.value), s.kg, { ts, exact: !past, src: 'ki' }); }));
-    toast(`${draft.sets.length} ${draft.sets.length === 1 ? 'Satz' : 'Sätze'} eingetragen`); setDraft(null); setText('');
+  const addSets = () => {
+    const now = Date.now(), n = m.sets.length;
+    put('sets', m.sets.map((s, i) => { const past = s.daysAgo > 0; const day = past ? addDays(dateKey(m.ts), -s.daysAgo) : null; const ts = past ? new Date(`${day}T12:00:00`).getTime() + i * 1000 : now - (n - 1 - i) * 1000; return makeSet(s.ex, Math.round(s.value), s.kg, { ts, exact: !past, src: 'ki' }); }));
+    onDone({ setsDone: true }); toast(`${n} ${n === 1 ? 'Satz' : 'Sätze'} eingetragen`);
   };
+  const takePlan = () => { const old = state.plan, up = state.nextUp; setKv('plan', m.plan); setKv('nextUp', null); onDone({ planDone: true }); toast('Neuer Plan übernommen', { label: 'Rückgängig', run: () => { setKv('plan', old); setKv('nextUp', up); onDone({ planDone: false }); } }); };
+  return html`<div>${m.sets?.length > 0 && html`<div class="offer">${m.sets.map((s) => { const ex = map.get(s.ex); return ex && html`<div class="row between small" style="min-height:30px"><span>${ex.name}${s.daysAgo > 0 && html`<span class="mute"> am ${fmtShort(addDays(dateKey(m.ts), -s.daysAgo))}</span>`}</span><b class="num">${fmtSet({ [ex.metric]: s.value, kg: s.kg })}</b></div>`; })}
+      <button class="btn main wide" style="margin-top:8px" disabled=${m.setsDone} onClick=${addSets}>${m.setsDone ? 'Eingetragen' : 'Eintragen'}</button></div>`}
+    ${m.plan && html`<div class="offer">${m.plan.map((w) => html`<h3 style="margin-top:10px">${w.name}</h3>${w.items.map((i) => { const ex = map.get(i.ex); return ex && html`<div class="row small" style="padding:6px 0"><${Thumb} ex=${ex} size=${36} /><span class="grow">${ex.name}<span class="mute" style="display:block">${i.why}</span></span><span class="num" style="text-align:right">${i.sets} × ${i.value}${ex.metric === 'secs' ? ' s' : ''}${i.kg ? `, ${num(i.kg, 2)} kg` : ''}<span class="mute" style="display:block">${i.rest} s Pause</span></span></div>`; })}`)}
+      <button class="btn main wide" style="margin-top:10px" disabled=${m.planDone} onClick=${takePlan}>${m.planDone ? 'Übernommen' : 'Plan übernehmen'}</button></div>`}</div>`;
+};
+
+const Chat = ({ first }) => {
+  const state = useStore(), log = state.chat;
+  const [text, setText] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState(null), end = useRef(), auto = useRef(first);
+  const send = async (t) => {
+    if (!t.trim() || busy) return;
+    const list = [...get().chat, { role: 'user', text: t.trim(), ts: Date.now() }].slice(-60);
+    setKv('chat', list); setText(''); setBusy(true); setErr(null);
+    try { const r = await ai.chat(get(), exercises(), list); setKv('chat', [...get().chat, { role: 'assistant', text: r.text, sets: r.sets, plan: r.plan, ts: Date.now() }]); }
+    catch (e) { setErr(e.message); setKv('chat', get().chat.filter((m) => m !== list.at(-1))); setText(t); }
+    setBusy(false);
+  };
+  useEffect(() => { if (auto.current) { send(auto.current); auto.current = null; } }, []);
+  useEffect(() => { if (busy || (log.at(-1)?.role === 'assistant' && Date.now() - log.at(-1).ts < 3000)) end.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, [log.length, busy]);
+  const mark = (m) => (p) => setKv('chat', get().chat.map((x) => (x.ts === m.ts && x.role === m.role ? { ...x, ...p } : x)));
+  const older = log.length > 6 ? log.slice(-6) : log, [all, setAll] = useState(false);
+  return html`<section class="sec"><div class="row between"><h2>Frag deinen Coach</h2>${log.length > 0 && html`<button class="link small" onClick=${() => confirm('Gespräch löschen?') && setKv('chat', [])}>Neu beginnen</button>`}</div>
+    ${log.length > 6 && !all && html`<button class="link small" onClick=${() => setAll(true)}>Frühere Nachrichten</button>`}
+    <div class="chat">${(all ? log : older).map((m) => html`<div class=${`msg ${m.role}`} key=${m.ts + m.role}><p class="pre">${m.text}</p>${m.role === 'assistant' && html`<${Proposal} m=${m} onDone=${mark(m)} />`}</div>`)}${busy && html`<p class="msg assistant mute">Coach überlegt …</p>`}<span ref=${end}></span></div>
+    ${!log.length && !busy && html`<div class="chips">${['Stell mir einen Trainingsplan zusammen', 'Wie schlage ich mich? Sei ehrlich.', 'Ich habe heute nur 10 Minuten', 'Ich habe 3x12 Liegestütze gemacht'].map((x) => html`<button onClick=${() => send(x)}>${x}</button>`)}</div>`}
+    ${err && html`<p class="bad small" style="margin:8px 0">${err}</p>`}
+    <form class="row" style="margin-top:12px;align-items:flex-end" onSubmit=${(e) => { e.preventDefault(); send(text); }}><textarea rows="1" style="min-height:48px" aria-label="Nachricht an den Coach" placeholder="Schreib dem Coach" value=${text} onInput=${(e) => setText(e.target.value)}></textarea><button class="ok" aria-label="Senden" disabled=${busy || !text.trim()} style=${busy || !text.trim() ? 'opacity:.4' : ''}><${I} n="lift" /></button></form></section>`;
+};
+
+export const Coach = ({ go, arg }) => {
+  const state = useStore(), map = exercises();
   const sc = useMemo(() => scores(state, map), [state.sets, state.runs, state.settings.goal]);
+  const co = useMemo(() => assess(state, map), [state.sets, state.sessions, state.plan, state.checkins, state.runs]), [info, setInfo] = useState(null);
   const kpi = (l, v, t) => html`<div><p class="score num">${v === null ? '–' : v}</p><h3>${l}</h3><p class="small mute">${t}</p></div>`;
-  const head = html`<h1>Coach</h1><section style="margin-top:16px"><div class="three">${kpi('Konsistenz', sc.konsistenz, sc.konsistenz === null ? 'ab einer Woche Daten' : `${sc.trained} von ${sc.goal} Trainings`)}${kpi('Fortschritt', sc.fortschritt, sc.fortschritt === null ? 'ab vier Tagen je Übung' : 'Anteil der Übungen mit Steigerung')}${kpi('Balance', sc.balance, sc.balance === null ? 'ab einer Woche Daten' : 'wie gut alle Muskeln versorgt sind')}</div><p class="small mute" style="margin-top:10px">Letzte vier Wochen, je bis 100.</p></section>`;
-  if (!ai.getKey()) return html`<div>${head}<div class="card stack"><p>Mit einem Claude-API-Schlüssel bewertet Claude deine Trainings, plant die nächste Einheit und trägt Sätze aus Freitext ein. Anleitungen, Muskelfigur und angepasste Vorgaben gehen auch ohne.</p><button class="btn main" onClick=${() => go('settings')}>Schlüssel hinterlegen</button></div><${Lessons} /></div>`;
-  return html`<div>${head}
-    <div class="card stack"><h2>Schnell eintragen</h2><textarea aria-label="Was hast du gemacht?" placeholder="3x12 Liegestütze, dann 4x15 Swings mit 16 kg" value=${text} onInput=${(e) => setText(e.target.value)}></textarea>
-      ${!draft && html`<button class="btn main" disabled=${busy || !text.trim()} onClick=${read}>${busy === 'entry' ? 'Claude liest …' : 'Sätze erkennen'}</button>`}${err?.kind === 'entry' && html`<p class="bad small">${err.text}</p>`}
-      ${draft && html`<div>${draft.sets.map((s, i) => { const ex = map.get(s.ex); return html`<div class="set"><span class="grow">${ex.name}${s.daysAgo > 0 && html`<span class="small mute"> am ${fmtShort(addDays(dateKey(), -s.daysAgo))}</span>`}</span><b class="num">${fmtSet({ [ex.metric]: s.value, kg: s.kg })}</b><button class="icon" aria-label="Entfernen" onClick=${() => setDraft({ ...draft, sets: draft.sets.filter((_, j) => j !== i) })}><${I} n="close" /></button></div>`; })}
-        ${draft.unclear.length > 0 && html`<p class="small mute">Nicht erkannt: ${draft.unclear.join('; ')}</p>`}</div>
-        <button class="btn main" disabled=${!draft.sets.length} onClick=${saveAll}>${draft.sets.length} ${draft.sets.length === 1 ? 'Satz' : 'Sätze'} eintragen</button><button class="link" onClick=${() => setDraft(null)}>Text ändern</button>`}</div>
-    <div class="card stack"><h2>Rat holen</h2>${['Wie schlage ich mich? Sei ehrlich.', 'Passt mein Plan noch, oder soll ich etwas ändern?', 'Was mache ich heute, wenn ich nur 10 Minuten habe?'].map((x) => html`<button class="btn" style="text-align:left;font-weight:500" disabled=${busy} onClick=${() => { setQ(x); ask(x); }}>${x}</button>`)}
-      <textarea aria-label="Eigene Frage" placeholder="Eigene Frage" value=${q} onInput=${(e) => setQ(e.target.value)}></textarea><button class="btn main" disabled=${busy || !q.trim()} onClick=${() => ask(q)}>${busy === 'ask' ? 'Claude überlegt …' : 'Fragen'}</button>
-      ${err?.kind === 'ask' && html`<p class="bad small">${err.text}</p>`}${ans && html`<p class="pre">${ans.text}</p>`}
-      ${ans?.plan && html`<div style="background:var(--sunk);border-radius:12px;padding:12px 14px"><h3>Vorgeschlagener Plan</h3>${ans.plan.map((w) => html`<p class="small" style="margin-top:8px"><b>${w.name}:</b> ${w.items.map((i) => `${i.sets}× ${map.get(i.ex).name}`).join(', ')}</p>`)}</div>
-        <button class="btn main" onClick=${() => { const old = state.plan; setKv('plan', ans.plan); setKv('nextUp', null); setAns({ ...ans, plan: null }); toast('Neuer Plan übernommen', { label: 'Rückgängig', run: () => setKv('plan', old) }); }}>Plan übernehmen</button>`}</div><${Lessons} /></div>`;
+  const head = html`<h1>Coach</h1><section style="margin-top:16px"><div class="three">${kpi('Konsistenz', sc.konsistenz, sc.konsistenz === null ? 'ab einer Woche Daten' : `${sc.trained} von ${sc.goal} Trainings`)}${kpi('Fortschritt', sc.fortschritt, sc.fortschritt === null ? 'ab vier Tagen je Übung' : 'Anteil der Übungen mit Steigerung')}${kpi('Balance', sc.balance, sc.balance === null ? 'ab einer Woche Daten' : 'wie gut alle Muskeln versorgt sind')}</div><p class="small mute" style="margin-top:10px">Letzte vier Wochen, je bis 100.</p></section>
+    <section class="sec"><h2>${co.day.title}</h2><p style="margin-top:4px">${co.day.text}</p>${co.notes.map((n) => html`<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:14px"><h3>${n.title}</h3><p class="mute" style="margin-top:2px">${n.text}</p>${n.ex && html`<button class="link small" onClick=${() => setInfo(n.ex)}>Übung ansehen</button>`}</div>`)}</section>
+    ${info && html`<${ExerciseSheet} id=${info} onClose=${() => setInfo(null)} />`}`;
+  if (!ai.getKey()) return html`<div>${head}<div class="card stack"><p>Mit einem Claude-API-Schlüssel kannst du mit dem Coach chatten. Er stellt dir einen kompletten Plan mit Übungen, Sätzen, Gewichten und Pausen zusammen, bewertet deine Trainings und trägt Sätze aus deinen Nachrichten ein. Anleitungen, Muskelfigur und angepasste Vorgaben gehen auch ohne.</p><button class="btn main" onClick=${() => go('settings')}>Schlüssel hinterlegen</button></div><${Lessons} /></div>`;
+  return html`<div>${arg ? html`<h1>Coach</h1><${Chat} first=${arg} />` : html`${head}<${Chat} />`}<${Lessons} /></div>`;
 };
 
 // ---------- Einstellungen
@@ -158,6 +181,6 @@ export const Settings = ({ go }) => {
     <div class="card stack"><h2>Daten</h2><p class="small mute">${state.sets.length} Sätze, ${state.runs.length} Läufe, ${state.checkins.length} Check-ins. Alles liegt nur auf diesem Gerät.</p>
       <button class="btn main" onClick=${() => saveFile(`konsistenz_${dateKey()}.json`, 'application/json', makeBackup(state))}>Sicherung speichern</button>
       <label class="field">Sicherung einlesen (ergänzt, löscht nichts)<input type="file" accept=".json,application/json" onChange=${imp} /></label></div>
-    <p class="small mute" style="text-align:center;margin-top:20px">Konsistenz 4.1. Zeichnungen: Bryl Lim, <a href="https://github.com/bryllim/workout-guide" target="_blank" rel="noopener">Workout Guide</a>, teils nach Everkinetic, bearbeitet, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Muskelfigur: Hicham Elabbassi, MIT.</p>
+    <p class="small mute" style="text-align:center;margin-top:20px">Konsistenz 4.3. Zeichnungen: Bryl Lim, <a href="https://github.com/bryllim/workout-guide" target="_blank" rel="noopener">Workout Guide</a>, teils nach Everkinetic, bearbeitet, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Muskelfigur: Hicham Elabbassi, MIT.</p>
     ${add && html`<${Picker} onClose=${() => setAdd(false)} onPick=${(id) => { if (!s.favs.includes(id)) setSettings({ favs: [...s.favs, id] }); setAdd(false); }} />`}</div>`;
 };

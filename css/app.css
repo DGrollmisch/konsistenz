@@ -75,5 +75,8 @@ nav button { min-height: 58px; font-size: 11px; font-weight: 550; color: var(--m
 .pre { white-space: pre-wrap; } ul, ol { margin: 6px 0 0; padding-left: 20px; } li { margin: 6px 0; }
 .arts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .arts figure { margin: 0; text-align: center; font-size: 13px; color: var(--mute); } .arts .art { color: var(--ink); max-width: 190px; margin: 0 auto 6px; }
 dl { margin: 0; display: grid; gap: 14px; } dt { font-weight: 650; font-size: 15px; } dd { margin: 3px 0 0; color: #d5d1ce; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .chips button { background: var(--sunk); border-radius: 10px; min-height: 40px; padding: 6px 12px; font-size: 14px; text-align: left; } .chips button.on { background: var(--ink); color: #1a1a1c; }
+.chat { display: grid; gap: 10px; margin-top: 10px; } .msg { max-width: 92%; margin: 0; } .msg.user { justify-self: end; background: var(--sunk); border-radius: 16px 16px 4px 16px; padding: 10px 14px; } .msg.assistant { justify-self: stretch; max-width: none; padding: 4px 0; }
+.offer { background: var(--card); border-radius: 14px; padding: 12px 14px; margin-top: 10px; }
 @media (max-width: 350px) { .amount { grid-template-columns: 32px minmax(0, 1fr) 32px; } .big { font-size: 26px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }

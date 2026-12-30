@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CATALOG, LEGACY_IDS, MUSCLES, byId, images } from '../js/catalog.js';
-import { DEFAULT_PLAN, SNACKS, nextTarget, nextWorkout, estimateMinutes, adaptWorkout } from '../js/plan.js';
+import { DEFAULT_PLAN, SNACKS, nextTarget, nextWorkout, estimateMinutes, adaptWorkout, prescribed } from '../js/plan.js';
 import { migrateV2, parseBackup, makeBackup, okPlan, empty } from '../js/migrate.js';
 import * as st from '../js/stats.js';
 import * as geo from '../js/geo.js';
+import * as co from '../js/coach.js';
 import { addDays, weekStart, dateKey } from '../js/dates.js';
 
 const ex = byId();
@@ -189,4 +190,80 @@ test('Service Worker speichert jede Datei der App', async () => {
   const sw = await readFile(new URL('../sw.js', import.meta.url), 'utf8');
   for (const f of await readdir(new URL('../js/', import.meta.url))) assert.ok(sw.includes(`'${f.replace('.js', '')}'`), f);
   for (const f of (await readdir(new URL('../img/ex/', import.meta.url))).filter((n) => n.endsWith('.svg'))) assert.ok(sw.includes(f.replace('.svg', '')), f);
+});
+
+const training = (date, list, feel) => list.flatMap(([e, v, kg], i) => [0, 1, 2].map((n) => set({ id: `${date}${i}${n}`, date, ts: new Date(`${date}T10:00:00`).getTime() + (i * 3 + n) * 9e4, ex: e, reps: v, kg: kg ?? null, session: `s${date}`, feel })));
+const mkState = (sets, extra = {}) => ({ ...empty(), sets, sessions: [], plan: DEFAULT_PLAN, settings: { goal: 3 }, ...extra });
+
+test('Coach: Abstand und Muskeln des letzten Trainings', () => {
+  const s = mkState(training('2026-06-10', [['pushup', 12], ['db_row', 10, 6], ['kb_goblet', 10, 8]]));
+  const at = (d) => co.assess(s, ex, d);
+  assert.equal(at('2026-06-10').day.go, false);
+  assert.equal(at('2026-06-11').day.title, 'Heute besser Pause');
+  assert.match(at('2026-06-11').day.text, /Brust/);
+  assert.equal(at('2026-06-12').day.go, true);
+  assert.ok(at('2026-06-12').last.muscles.includes('ruecken_o'));
+  assert.equal(at('2026-06-22').day.title, 'Heute wieder einsteigen');
+  assert.equal(at('2026-07-10').day.title, 'Willkommen zurück');
+  assert.equal(co.assess(mkState([]), ex, '2026-06-10').day.go, true);
+});
+
+test('Coach: Plateau, Steigerung und leichte Woche', () => {
+  const days = Array.from({ length: 18 }, (_, i) => addDays('2026-05-01', i * 3)), today = addDays(days.at(-1), 1);
+  const flat = mkState(days.flatMap((d) => training(d, [['db_row', 10, 10]])));
+  const p = co.plateaus(flat, ex, today);
+  assert.equal(p[0].ex, 'db_row'); assert.ok(p[0].advice.length > 20);
+  const up = mkState(days.flatMap((d, i) => training(d, [['pushup', 8 + i]])));
+  assert.equal(co.plateaus(up, ex, today).length, 0);
+  assert.ok(co.assess(up, ex, today).notes.some((n) => n.kind === 'good'));
+  const hard = mkState(days.flatMap((d) => training(d, [['pushup', 10]], 'schwer')));
+  assert.equal(co.assess(hard, ex, today).deload, true);
+  assert.equal(co.plateaus(mkState(flat.sets.slice(0, 12)), ex, today).length, 0, 'zu wenig Daten, keine Aussage');
+  assert.ok(JSON.stringify(co.coachBrief(flat, ex, today)).includes('Plateau'));
+});
+
+test('Coach: leichter Wiedereinstieg pro Übung', () => {
+  const c = ex.get('db_curl'), t = { value: 12, kg: 10, why: '' };
+  assert.equal(co.easeIn(t, c, 5, [8, 10]), t);
+  assert.deepEqual([co.easeIn(t, c, 12, [8, 10]).kg, co.easeIn(t, c, 12, [8, 10]).value], [8, 8]);
+  assert.equal(co.easeIn(t, c, 30, []).kg, 8);
+  assert.equal(co.easeIn({ value: 20, kg: null }, ex.get('pushup'), 12).value, 16);
+});
+
+test('Vorgaben des Coachs gelten, bis die Übung gemacht wurde', () => {
+  const item = { ex: 'db_curl', sets: 3, value: 12, kg: 4, at: 1000 };
+  assert.equal(prescribed(item, [{ ex: 'db_curl', ts: 900 }]), true);
+  assert.equal(prescribed(item, [{ ex: 'db_curl', ts: 1100 }]), false);
+  assert.equal(prescribed({ ex: 'db_curl', sets: 2 }, []), false);
+});
+
+test('Coach: Schmerz und Begründungen landen im Befund', () => {
+  const s = mkState(training('2026-06-10', [['pushup', 12]], 'schwer').map((x, i) => (i === 2 ? { ...x, because: ['schmerz'] } : x)), { sessions: [{ id: 'a', ts: 1, date: '2026-06-10', name: 'A', feel: 'schwer', because: ['muede'], note: 'Schulter steif' }] });
+  assert.match(co.assess(s, ex, '2026-06-12').notes[0].title, /Schmerz/);
+  const b = JSON.stringify(co.coachBrief(s, ex, '2026-06-12'));
+  assert.ok(b.includes('Schulter steif') && b.includes('schlecht geschlafen') && b.includes('Schmerz'));
+});
+
+test('Schmerz: nie steigern, leichtere Variante anbieten', () => {
+  const t = nextTarget(ex.get('pushup'), [{ reps: 20, feel: 'schwer', because: ['schmerz'] }]);
+  assert.deepEqual([t.value, t.swap], [8, 'pushup_incline']);
+  assert.equal(nextTarget(ex.get('db_row'), [{ reps: 12, kg: 8, feel: 'schwer', because: ['schmerz'] }], [4, 6, 8]).kg, 6);
+});
+
+test('Coach-Chat: Vorschläge werden geprüft und begrenzt', async () => {
+  globalThis.localStorage = { getItem: () => 'sk-test' };
+  const real = globalThis.fetch;
+  let body;
+  const reply = { antwort: 'Hier dein Plan.', saetze: [{ ex: 'pushup', value: 12, kg: null, daysAgo: 0 }, { ex: 'pushup', value: -1, kg: null, daysAgo: 0 }],
+    plan: [{ name: 'A', uebungen: [{ ex: 'kb_goblet', saetze: 3, wert: 10, kg: 99, pause: 5, warum: 'x' }, { ex: 'db_row', saetze: 3, wert: 10, kg: 99, pause: 90, warum: 'x' }, { ex: 'pushup', saetze: 40, wert: 10, kg: null, pause: 60, warum: 'x' }] }] };
+  globalThis.fetch = async (u, o) => { body = JSON.parse(o.body); return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(reply) }] })); };
+  try {
+    const { chat } = await import('../js/ai.js');
+    const s = mkState(training('2026-06-10', [['db_row', 10, 6]]), { settings: { goal: 3, rest: 75, model: 'm', equipment: ['dumbbell', 'kettlebell'], weights: { dumbbell: [4, 6, 8], kettlebell: [] } } });
+    const r = await chat(s, ex, [{ role: 'assistant', text: 'alt' }, { role: 'user', text: 'Plan bitte' }]);
+    assert.deepEqual(r.plan[0].items.map((i) => [i.ex, i.kg, i.rest]), [['kb_goblet', 12, 20], ['db_row', 8, 90]]);
+    assert.equal(r.sets.length, 1);
+    assert.deepEqual(body.messages, [{ role: 'user', content: 'Plan bitte' }]);
+    assert.ok(!body.system.includes('band_row') && body.system.includes('trainer_befund'));
+  } finally { globalThis.fetch = real; }
 });

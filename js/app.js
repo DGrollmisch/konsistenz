@@ -11,7 +11,8 @@ const VIEWS = { home: Today, plan: Plan, session: Session, run: Run, stats: Stat
 const App = () => {
   useStore();
   const [view, setView] = useState('home'), run = useRun();
-  const go = (v) => { setView(v); scrollTo(0, 0); };
+  const [arg, setArg] = useState(null);
+  const go = (v, a = null) => { setArg(a); setView(v); scrollTo(0, 0); };
   const [day, setDay] = useState(new Date().toDateString());
   useEffect(() => onError((m) => toast(m)), []);
   useEffect(() => {
@@ -22,7 +23,7 @@ const App = () => {
     return () => { document.removeEventListener('visibilitychange', wake); removeEventListener('konsistenz-widget', wake); clearInterval(id); };
   }, []);
   const V = VIEWS[view];
-  return html`<main key=${view + (view === 'home' ? day : '')}><${V} go=${go} /></main>
+  return html`<main key=${view + (view === 'home' ? day : '')}><${V} go=${go} arg=${arg} /></main>
     <nav aria-label="Bereiche"><div>${TABS.map(([id, l, d]) => { const on = id === view || (id === 'plan' && view === 'session') || (id === 'home' && view === 'settings'); return html`<button class=${on ? 'on' : ''} aria-current=${on ? 'page' : null} onClick=${() => go(id)}><${I} n=${d} />${id === 'run' && run?.status === 'active' ? 'läuft …' : l}</button>`; })}</div></nav><${Toast} />`;
 };
 

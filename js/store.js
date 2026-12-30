@@ -1,7 +1,7 @@
 // Zustand im Speicher, dauerhaft in IndexedDB. Die alten Daten in localStorage werden nur gelesen, nie verändert.
 import { useState, useEffect } from '../vendor/preact.js';
 import { STORES, empty, migrateV2, parseBackup } from './migrate.js';
-import { DEFAULT_PLAN } from './plan.js';
+import { DEFAULT_PLAN, startWeight } from './plan.js';
 import { byId, MUSCLES } from './catalog.js';
 import { dateKey, addDays } from './dates.js';
 import { valueOf, muscleLoad } from './stats.js';
@@ -12,7 +12,8 @@ export const DEFAULT_SETTINGS = {
   goal: 3,
   favs: ['pushup', 'db_row', 'db_curl', 'kb_goblet', 'superman', 'plank', 'kb_swing', 'pushup_close'],
   equipment: ['dumbbell', 'kettlebell'],
-  weights: { dumbbell: [], kettlebell: [] },
+  // Hantel in 1-kg-Schritten, verstellbare Kettlebell. Beides in den Einstellungen änderbar.
+  weights: { dumbbell: Array.from({ length: 24 }, (_, i) => i + 2), kettlebell: [12, 15, 18, 21, 24] },
   rest: 75,
   model: 'claude-opus-5-6',
 };
@@ -129,8 +130,7 @@ export const drainWidget = async () => {
 };
 
 export const lastSet = (exId) => state.sets.reduce((m, s) => (s.ex === exId && (!m || s.ts > m.ts) ? s : m), null);
-// Startwert, solange keine eigenen Gewichte hinterlegt sind: bewusst leicht
-export const startKg = (ex) => (ex.load === 'kettlebell' ? 8 : ex.load ? 4 : 0);
+export const startKg = (ex) => startWeight(ex, weightsFor(ex));
 export const weightsFor = (ex) => (ex?.load ? state.settings.weights[ex.load] || [] : []);
 
 let timer;
@@ -150,7 +150,7 @@ function schedulePublish() {
         const ex = map.get(id), last = lastSet(id);
         return {
           id, name: ex.name, metric: ex.metric, load: ex.load, m: ex.m, lo: ex.lo,
-          value: last ? valueOf(last) : ex.lo, kg: last?.kg ?? weightsFor(ex)[0] ?? (startKg(ex)),
+          value: last ? valueOf(last) : ex.lo, kg: last?.kg ?? startKg(ex),
           weights: weightsFor(ex),
         };
       }),

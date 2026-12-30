@@ -181,6 +181,6 @@ export const Settings = ({ go }) => {
     <div class="card stack"><h2>Daten</h2><p class="small mute">${state.sets.length} Sätze, ${state.runs.length} Läufe, ${state.checkins.length} Check-ins. Alles liegt nur auf diesem Gerät.</p>
       <button class="btn main" onClick=${() => saveFile(`konsistenz_${dateKey()}.json`, 'application/json', makeBackup(state))}>Sicherung speichern</button>
       <label class="field">Sicherung einlesen (ergänzt, löscht nichts)<input type="file" accept=".json,application/json" onChange=${imp} /></label></div>
-    <p class="small mute" style="text-align:center;margin-top:20px">Konsistenz 4.3. Zeichnungen: Bryl Lim, <a href="https://github.com/bryllim/workout-guide" target="_blank" rel="noopener">Workout Guide</a>, teils nach Everkinetic, bearbeitet, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Muskelfigur: Hicham Elabbassi, MIT.</p>
+    <p class="small mute" style="text-align:center;margin-top:20px">Konsistenz 4.4. Zeichnungen: Bryl Lim, <a href="https://github.com/bryllim/workout-guide" target="_blank" rel="noopener">Workout Guide</a>, teils nach Everkinetic, bearbeitet, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Muskelfigur: Hicham Elabbassi, MIT.</p>
     ${add && html`<${Picker} onClose=${() => setAdd(false)} onPick=${(id) => { if (!s.favs.includes(id)) setSettings({ favs: [...s.favs, id] }); setAdd(false); }} />`}</div>`;
 };

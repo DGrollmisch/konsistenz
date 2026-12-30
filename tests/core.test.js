@@ -267,3 +267,14 @@ test('Coach-Chat: Vorschläge werden geprüft und begrenzt', async () => {
     assert.ok(!body.system.includes('band_row') && body.system.includes('trainer_befund'));
   } finally { globalThis.fetch = real; }
 });
+
+test('Feine Gewichtsstufen: leichter Einstieg, sinnvolle Sprünge', () => {
+  const w = Array.from({ length: 24 }, (_, i) => i + 2), row = ex.get('db_row');
+  assert.equal(nextTarget(row, [], w).kg, 5);
+  assert.equal(nextTarget(ex.get('db_lateral'), [], w).kg, 2);
+  assert.equal(nextTarget(ex.get('kb_goblet'), [], [12, 15, 18, 21, 24]).kg, 12);
+  assert.equal(nextTarget(row, [{ reps: 12, kg: 5 }], w).kg, 6);
+  assert.equal(nextTarget(row, [{ reps: 12, kg: 15 }], w).kg, 17);
+  assert.equal(nextTarget(row, [{ reps: 12, kg: 15, feel: 'leicht' }], w).kg, 18);
+  assert.equal(nextTarget(row, [{ reps: 12, kg: 24, feel: 'leicht' }], w).kg, 25);
+});

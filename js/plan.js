@@ -26,9 +26,17 @@ export const reasonText = (feel, list) => (list || []).map((k) => REASONS[feel]?
 export const prescribed = (item, sets) => item.value > 0 && !(item.at && sets.some((s) => s.ex === item.ex && s.ts > item.at));
 
 const keyOf = (ex) => (ex.metric === 'secs' ? 'secs' : 'reps');
-const step = (kg, weights, load, dir) => {
+// Leichter Einstieg: das schwerste vorhandene Gewicht bis zum Richtwert, sonst das leichteste
+const GENTLE = new Set(['db_reversefly', 'db_lateral', 'db_kickback']);
+export const startWeight = (ex, weights = []) => {
+  if (!ex.load) return 0;
+  const want = ex.load === 'kettlebell' ? 8 : GENTLE.has(ex.id) ? 2 : 5;
+  return weights.length ? Math.max(Math.min(...weights), ...weights.filter((w) => w <= want)) : want;
+};
+
+const step = (kg, weights, load, dir, by = 1) => {
   const list = [...(weights || [])].sort((a, b) => a - b);
-  if (list.length) return (dir > 0 ? list.find((x) => x > kg) : list.filter((x) => x < kg).at(-1)) ?? null;
+  if (list.length) return (dir > 0 ? list.find((x) => x > kg && x >= kg * by) ?? list.filter((x) => x > kg).at(-1) : list.filter((x) => x < kg).at(-1)) ?? null;
   const next = kg + dir * (load === 'kettlebell' ? 4 : 1);
   return next > 0 ? next : null;
 };
@@ -38,15 +46,16 @@ const step = (kg, weights, load, dir) => {
 export const nextTarget = (ex, lastSets, weights = [], equipment = null) => {
   const key = keyOf(ex);
   const valid = (lastSets || []).filter((s) => s[key] > 0);
-  if (!valid.length) return { value: ex.lo, kg: ex.load ? (weights.length ? Math.min(...weights) : null) : null, why: ex.load ? 'Zum Kennenlernen: ein leichtes Gewicht' : 'Zum Kennenlernen' };
+  if (!valid.length) return { value: ex.lo, kg: ex.load ? startWeight(ex, weights) : null, why: ex.load ? 'Zum Kennenlernen: ein leichtes Gewicht' : 'Zum Kennenlernen' };
   const kg = ex.load ? Math.max(0, ...valid.map((s) => s.kg || 0)) || null : null;
   const top = valid.filter((s) => !ex.load || (s.kg || 0) === (kg || 0));
   const worst = Math.min(...top.map((s) => s[key]));
   const feel = [...valid].reverse().find((s) => s.feel)?.feel || 'passt';
   const inc = key === 'secs' ? 5 : 1;
   const variant = (id) => { const v = CATALOG.find((e) => e.id === id); return v && (!equipment || usable(v, equipment)) ? id : null; };
+  // Ein Sprung von etwa 8 Prozent passt dazu, wieder unten im Bereich anzufangen. War es leicht, darf es mehr sein.
   const harder = (why) => {
-    const up = ex.load && kg ? step(kg, weights, ex.load, 1) : null;
+    const up = ex.load && kg ? step(kg, weights, ex.load, 1, feel === 'leicht' ? 1.15 : 1.08) : null;
     if (up) return { value: ex.lo, kg: up, why: `${why}, also mehr Gewicht` };
     const v = variant(ex.up);
     if (v) return { value: worst, kg, swap: v, why: `${why}, Zeit für eine schwerere Variante` };

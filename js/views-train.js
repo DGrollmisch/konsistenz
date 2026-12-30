@@ -35,7 +35,7 @@ const Logger = ({ state }) => {
   const [id, setId] = useState(favs[0] || 'pushup');
   const [amounts, setAmounts] = useState({}), [dir, setDir] = useState(0), [hit, setHit] = useState(0), [pick, setPick] = useState(false), [info, setInfo] = useState(null);
   const ex = map.get(id) || map.get('pushup'), last = lastSet(ex.id);
-  const a = amounts[ex.id] || { value: last ? valueOf(last) : ex.lo, kg: last?.kg ?? weightsFor(ex)[0] ?? startKg(ex) };
+  const a = amounts[ex.id] || { value: last ? valueOf(last) : ex.lo, kg: last?.kg ?? startKg(ex) };
   const setA = (p) => setAmounts({ ...amounts, [ex.id]: { ...a, ...p } });
   const move = (d) => { const i = favs.indexOf(id); setDir(d); setId(favs[(i + d + favs.length) % favs.length] || id); buzz(8); };
   return html`<section class="logger" aria-label="Schnell eintragen">

@@ -65,8 +65,8 @@ export const analyse = async (state, exMap, from, to) => {
 const cleanItems = (list, exMap, state) => list.filter((e) => exMap.has(e.ex) && e.saetze >= 1 && e.saetze <= 6 && e.wert >= 1 && e.wert <= 180).slice(0, 9).map((e) => {
   const ex = exMap.get(e.ex), best = Math.max(0, ...state.sets.filter((s) => s.ex === e.ex).map((s) => s.kg || 0));
   const own = ex.load ? state.settings.weights[ex.load] || [] : [];
-  // Ohne Erfahrungswert und ohne hinterlegte Gewichte bleibt es beim leichten Einstieg
-  let kg = ex.load && e.kg > 0 ? (best ? Math.min(e.kg, best * 1.5) : Math.min(e.kg, own.length ? 300 : ex.load === 'kettlebell' ? 12 : 8)) : null;
+  // Ohne Erfahrungswert bleibt es beim leichten Einstieg
+  let kg = ex.load && e.kg > 0 ? (best ? Math.min(e.kg, best * 1.5) : Math.min(e.kg, ex.load === 'kettlebell' ? 12 : 8)) : null;
   if (kg && own.length) kg = Math.max(...own.filter((w) => w <= kg), Math.min(...own));
   return { ex: e.ex, sets: e.saetze, value: e.wert, kg, rest: Math.min(240, Math.max(20, e.pause || state.settings.rest)), why: e.warum };
 });

@@ -44,7 +44,7 @@ export const migrateV2 = (old) => {
     const cid = `c_${id}_${slug(label)}`;
     if (!custom.has(cid)) {
       custom.set(cid, {
-        id: cid, name: label, emoji: '⭐', fam: 'Eigene', load: tplEx.get(id)?.usesWeight ? 'dumbbell' : null,
+        id: cid, name: label, fam: 'Eigene', eq: null, load: tplEx.get(id)?.usesWeight ? 'dumbbell' : null,
         m: {}, lo: timed ? 20 : 8, hi: timed ? 60 : 12, metric: timed ? 'secs' : 'reps', side: false,
       });
     }

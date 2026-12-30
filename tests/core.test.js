@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CATALOG, LEGACY_IDS, GROUPS, byId } from '../js/catalog.js';
-import { DEFAULT_PLAN, SNACKS, nextTarget, nextWorkout, estimateMinutes } from '../js/plan.js';
+import { CATALOG, LEGACY_IDS, MUSCLES, byId, images } from '../js/catalog.js';
+import { DEFAULT_PLAN, SNACKS, nextTarget, nextWorkout, estimateMinutes, adaptWorkout } from '../js/plan.js';
 import { migrateV2, parseBackup, makeBackup, okPlan, empty } from '../js/migrate.js';
 import * as st from '../js/stats.js';
 import * as geo from '../js/geo.js';
@@ -32,18 +32,66 @@ const old = () => ({
 
 test('Katalog, Plan und Snacks passen zusammen', () => {
   assert.equal(new Set(CATALOG.map((e) => e.id)).size, CATALOG.length);
-  CATALOG.forEach((e) => { assert.ok(e.lo < e.hi, e.id); Object.keys(e.m).forEach((g) => assert.ok(GROUPS[g], e.id)); });
+  CATALOG.forEach((e) => { assert.ok(e.lo < e.hi, e.id); Object.keys(e.m).forEach((g) => assert.ok(MUSCLES[g], e.id)); });
   Object.values(LEGACY_IDS).forEach((id) => assert.ok(ex.has(id), id));
-  SNACKS.forEach((s) => assert.ok(ex.has(s.ex)));
+  SNACKS.forEach((s) => assert.ok(ex.has(s)));
   assert.ok(okPlan(DEFAULT_PLAN, new Set(ex.keys())));
-  DEFAULT_PLAN.forEach((w) => { const m = estimateMinutes(w, ex); assert.ok(m >= 22 && m <= 33, `${w.name}: ${m}`); });
+  DEFAULT_PLAN.forEach((w) => { const m = estimateMinutes(w, ex); assert.ok(m >= 18 && m <= 24, `${w.name}: ${m}`); });
 });
 
-test('Plan deckt Rücken mindestens so stark ab wie Brust', () => {
-  const sets = DEFAULT_PLAN.flatMap((w) => w.items.flatMap((i) => Array.from({ length: i.sets }, () => { const e = ex.get(i.ex); return { ex: i.ex, [e.metric]: e.lo }; })));
+test('Ausgebauter Plan: Rücken mindestens wie Brust, kein Muskel vergessen', () => {
+  const sets = DEFAULT_PLAN.flatMap((w) => w.items.flatMap((i) => Array.from({ length: 3 }, () => { const e = ex.get(i.ex); return { ex: i.ex, [e.metric]: e.lo }; })));
   const v = st.volumeByGroup(sets, ex);
-  assert.ok(v.ruecken >= v.brust, JSON.stringify(v));
-  Object.entries(v).forEach(([g, n]) => assert.ok(n >= 6, `${g}: ${n}`));
+  assert.ok(v.ruecken_o >= v.brust, JSON.stringify(v));
+  Object.entries(v).filter(([m]) => m !== 'waden').forEach(([m, n]) => assert.ok(n >= MUSCLES[m].target * 0.5, `${m}: ${n}`));
+});
+
+test('Jede Übung hat eine Anleitung und vorhandene Bilder', async () => {
+  const { GUIDE } = await import('../js/guide.js');
+  const { access } = await import('node:fs/promises');
+  for (const e of CATALOG) {
+    const g = GUIDE[e.id];
+    assert.ok(g && g.s.length === 3 && g.t && g.f && g.v, e.id);
+    [e.up, e.down].filter(Boolean).forEach((id) => assert.ok(ex.has(id), `${e.id} -> ${id}`));
+    for (const f of images(e)) await access(new URL(`../${f}`, import.meta.url));
+  }
+  assert.equal(Object.keys(GUIDE).length, CATALOG.length);
+});
+
+test('Rückmeldung steuert die nächste Vorgabe', () => {
+  const curl = ex.get('db_curl'), push = ex.get('pushup');
+  const w = [4, 6, 8];
+  assert.equal(nextTarget(curl, [{ reps: 12, kg: 6, feel: 'leicht' }], w).kg, 8);
+  assert.deepEqual([nextTarget(curl, [{ reps: 9, kg: 6, feel: 'schwer' }], w)].map((t) => [t.value, t.kg])[0], [9, 6]);
+  assert.equal(nextTarget(curl, [{ reps: 5, kg: 6, feel: 'schwer' }], w).kg, 4);
+  assert.equal(nextTarget(push, [{ reps: 10, feel: 'leicht' }]).value, 13);
+  assert.equal(nextTarget(push, [{ reps: 4, feel: 'schwer' }]).swap, 'pushup_incline');
+  assert.equal(nextTarget(push, [{ reps: 20 }]).swap, 'pushup_decline');
+  assert.equal(nextTarget(push, [{ reps: 3 }]).value, 5);
+  assert.equal(nextTarget(ex.get('squat'), [{ reps: 25 }], [], []).swap, undefined, 'ohne Kettlebell kein Goblet Squat');
+});
+
+test('Coach passt die Einheit an', () => {
+  const plan = DEFAULT_PLAN[0], opt = { weights: { dumbbell: [4, 6], kettlebell: [12] }, equipment: ['dumbbell', 'kettlebell'], perWeek: {} };
+  const run = (feel, reps = 10) => adaptWorkout(plan, plan.items, (i) => Array.from({ length: 2 }, () => ({ reps, secs: 40, kg: 4, feel })), ex, opt);
+  const sum = (w) => w.items.reduce((a, i) => a + i.sets, 0);
+  assert.equal(sum(run('passt').workout), sum(plan) + 1);
+  assert.equal(sum(run('schwer').workout), sum(plan));
+  assert.equal(run('schwer', 3).workout.items[0].ex, 'pushup_incline');
+  assert.equal(sum(DEFAULT_PLAN[0]), 12, 'Vorlage bleibt unverändert');
+  let w = plan; for (let i = 0; i < 40; i++) w = adaptWorkout(w, w.items, (k) => Array.from({ length: w.items[k].sets }, () => ({ reps: 9, secs: 35, kg: 4, feel: 'leicht' })), ex, opt).workout;
+  assert.ok(estimateMinutes(w, ex) <= 34);
+});
+
+test('Muskelfigur: Farbe folgt den Wochensätzen, Laufen zählt für die Beine', () => {
+  const sets = Array.from({ length: 10 }, (_, i) => set({ date: '2026-06-03', ex: 'pushup', reps: 10, id: `p${i}` }));
+  const state = { ...empty(), sets, runs: [{ date: '2026-06-04', distance: 6000 }], settings: { goal: 3 } };
+  const h = st.heatOf(st.muscleLoad(state, ex, '2026-06-01', '2026-06-07'));
+  assert.equal(h.brust, 1); assert.equal(h.ruecken_o, 0); assert.equal(h.waden, 0.5);
+  const month = st.heatOf(st.muscleLoad(state, ex, '2026-05-11', '2026-06-07'));
+  assert.equal(month.brust, 0.25);
+  const sc = st.scores(state, ex, '2026-06-20');
+  assert.ok(sc.konsistenz > 0 && sc.konsistenz < 100 && sc.fortschritt === null);
 });
 
 test('Alte Daten werden vollständig übernommen', () => {
@@ -140,4 +188,5 @@ test('Service Worker speichert jede Datei der App', async () => {
   const { readFile, readdir } = await import('node:fs/promises');
   const sw = await readFile(new URL('../sw.js', import.meta.url), 'utf8');
   for (const f of await readdir(new URL('../js/', import.meta.url))) assert.ok(sw.includes(`'${f.replace('.js', '')}'`), f);
+  for (const f of (await readdir(new URL('../img/ex/', import.meta.url))).filter((n) => n.endsWith('.svg'))) assert.ok(sw.includes(f.replace('.svg', '')), f);
 });

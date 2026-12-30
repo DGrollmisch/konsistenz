@@ -1,48 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@drawable/widget_bg" android:clipToOutline="true" android:orientation="vertical" android:padding="8dp">
+    android:background="@drawable/widget_bg" android:baselineAligned="false" android:clipToOutline="true" android:orientation="horizontal">
 
-    <LinearLayout android:id="@+id/strip" android:layout_width="match_parent" android:layout_height="34dp" android:gravity="center_vertical" android:paddingStart="6dp">
-        <TextView android:id="@+id/count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Heute" android:textColor="@color/mute" android:textSize="13sp" />
-        <ImageView android:id="@+id/bar" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginHorizontal="8dp" android:layout_weight="1" android:contentDescription="@null" android:scaleType="fitCenter" />
-        <TextView android:id="@+id/undo" style="@style/Tap" android:layout_width="48dp" android:layout_height="match_parent" android:contentDescription="Letzten Eintrag zurücknehmen" android:text="↶" android:textSize="22sp" android:visibility="invisible" />
+    <!-- Muskelfigur der letzten sieben Tage, Seite passend zur Übung -->
+    <ImageView android:id="@+id/body" android:layout_width="66dp" android:layout_height="match_parent" android:layout_marginVertical="12dp" android:layout_marginStart="12dp" android:contentDescription="Konsistenz öffnen" android:scaleType="fitCenter" android:src="@drawable/preview_body" />
+
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.3">
+        <ViewFlipper android:id="@+id/flip" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginVertical="12dp" android:layout_marginStart="6dp" android:layout_weight="1" android:inAnimation="@anim/pop">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical">
+                <ImageView android:id="@+id/art0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:contentDescription="@null" android:scaleType="fitEnd" android:src="@drawable/preview_art" />
+                <TextView android:id="@+id/name0" style="@style/Text" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:maxLines="2" android:text="Liegestütze" android:textSize="12sp" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical">
+                <ImageView android:id="@+id/art1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:contentDescription="@null" android:scaleType="fitEnd" />
+                <TextView android:id="@+id/name1" style="@style/Text" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:maxLines="2" android:textSize="12sp" />
+            </LinearLayout>
+        </ViewFlipper>
+        <LinearLayout android:layout_width="38dp" android:layout_height="match_parent" android:orientation="vertical">
+            <ImageView android:id="@+id/prev" style="@style/Icon" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:contentDescription="Vorige Übung" android:src="@drawable/i_up" />
+            <ImageView android:id="@+id/next" style="@style/Icon" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:contentDescription="Nächste Übung" android:src="@drawable/i_down" />
+        </LinearLayout>
     </LinearLayout>
-
-    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:baselineAligned="false">
-        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.05" android:background="@drawable/sunk" android:gravity="center" android:orientation="vertical">
-            <TextView android:id="@+id/prev" style="@style/Tap" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:contentDescription="Vorige Übung" android:text="▲" android:textColor="@color/mute" android:textSize="15sp" />
-            <ViewFlipper android:id="@+id/flip" android:layout_width="match_parent" android:layout_height="wrap_content" android:inAnimation="@anim/pop">
-                <TextView android:id="@+id/name0" style="@style/Tap" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:fontFamily="sans-serif-medium" android:maxLines="3" android:paddingHorizontal="3dp" android:text="💥\nLiegestütze" android:textSize="13sp" />
-                <TextView android:id="@+id/name1" style="@style/Tap" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:fontFamily="sans-serif-medium" android:maxLines="3" android:paddingHorizontal="3dp" android:textSize="13sp" />
-            </ViewFlipper>
-            <TextView android:id="@+id/next" style="@style/Tap" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:contentDescription="Nächste Übung" android:text="▼" android:textColor="@color/mute" android:textSize="15sp" />
-        </LinearLayout>
-
-        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginHorizontal="7dp" android:layout_weight="1.2" android:background="@drawable/sunk" android:orientation="vertical">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.2">
-                <TextView android:id="@+id/minus" style="@style/Tap" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:contentDescription="Weniger" android:text="−" android:textSize="24sp" />
-                <LinearLayout android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center" android:minWidth="38dp" android:orientation="vertical">
-                    <TextView android:id="@+id/value" style="@style/Big" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="10" android:textSize="26sp" />
-                    <TextView android:id="@+id/unit" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:text="Wdh." android:textColor="@color/mute" android:textSize="11sp" />
-                </LinearLayout>
-                <TextView android:id="@+id/plus" style="@style/Tap" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:contentDescription="Mehr" android:text="+" android:textSize="24sp" />
+    <ImageView android:layout_width="1dp" android:layout_height="match_parent" android:layout_marginVertical="12dp" android:background="@color/line" android:contentDescription="@null" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.15" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.15">
+            <ImageView android:id="@+id/minus" style="@style/Icon" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:contentDescription="Weniger" android:src="@drawable/i_minus" />
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center" android:minWidth="40dp" android:orientation="vertical">
+                <TextView android:id="@+id/value" style="@style/Text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="10" android:textSize="26sp" />
+                <TextView android:id="@+id/unit" style="@style/Text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:text="Wdh." android:textColor="@color/mute" android:textSize="11sp" />
             </LinearLayout>
-            <LinearLayout android:id="@+id/kgrow" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
-                <TextView android:id="@+id/kgminus" style="@style/Tap" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:contentDescription="Leichter" android:text="−" android:textSize="22sp" />
-                <TextView android:id="@+id/kg" style="@style/Big" android:layout_width="wrap_content" android:layout_height="match_parent" android:minWidth="38dp" android:text="8 kg" android:textSize="15sp" />
-                <TextView android:id="@+id/kgplus" style="@style/Tap" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:contentDescription="Schwerer" android:text="+" android:textSize="22sp" />
-            </LinearLayout>
+            <ImageView android:id="@+id/plus" style="@style/Icon" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:contentDescription="Mehr" android:src="@drawable/i_plus" />
         </LinearLayout>
-
-        <FrameLayout android:id="@+id/go" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.9" android:background="@drawable/go_brust" android:contentDescription="Eintragen">
-            <ViewFlipper android:id="@+id/goflip" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center" android:inAnimation="@anim/pop">
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:orientation="vertical">
-                    <ImageView android:id="@+id/ring" android:layout_width="44dp" android:layout_height="44dp" android:layout_marginBottom="6dp" android:contentDescription="@null" android:src="@drawable/ring" />
-                    <TextView android:id="@+id/golabel" style="@style/Tap" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:fontFamily="sans-serif-medium" android:shadowColor="#80000000" android:shadowDy="1" android:shadowRadius="2" android:text="Eintragen" android:textColor="#fff" android:textSize="14sp" />
-                </LinearLayout>
-                <TextView android:id="@+id/gocheer" style="@style/Tap" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@null" android:fontFamily="sans-serif-black" android:shadowColor="#80000000" android:shadowDy="1" android:shadowRadius="2" android:textColor="#fff" android:textSize="17sp" />
+        <LinearLayout android:id="@+id/kgrow" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+            <ImageView android:id="@+id/kgminus" style="@style/Icon" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:contentDescription="Leichter" android:src="@drawable/i_minus" />
+            <TextView android:id="@+id/kg" style="@style/Text" android:layout_width="wrap_content" android:layout_height="match_parent" android:minWidth="40dp" android:text="4 kg" android:textSize="15sp" />
+            <ImageView android:id="@+id/kgplus" style="@style/Icon" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:contentDescription="Schwerer" android:src="@drawable/i_plus" />
+        </LinearLayout>
+    </LinearLayout>
+    <ImageView android:layout_width="1dp" android:layout_height="match_parent" android:layout_marginVertical="12dp" android:background="@color/line" android:contentDescription="@null" />
+    <LinearLayout android:layout_width="70dp" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical">
+        <FrameLayout android:id="@+id/go" android:layout_width="48dp" android:layout_height="48dp" android:background="@drawable/go" android:contentDescription="Eintragen">
+            <ViewFlipper android:id="@+id/goflip" android:layout_width="match_parent" android:layout_height="match_parent" android:inAnimation="@anim/pop">
+                <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@null" android:scaleType="center" android:src="@drawable/i_check" />
+                <TextView android:id="@+id/gocheer" style="@style/Text" android:layout_width="match_parent" android:layout_height="match_parent" android:textColor="#fff" android:textSize="17sp" />
             </ViewFlipper>
         </FrameLayout>
+        <TextView android:id="@+id/undo" style="@style/Text" android:layout_width="match_parent" android:layout_height="34dp" android:background="@drawable/tap" android:text="Rückgängig" android:textColor="@color/mute" android:textSize="11sp" />
     </LinearLayout>
 </LinearLayout>

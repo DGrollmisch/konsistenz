@@ -8,8 +8,8 @@ android {
         applicationId 'de.dgrollmisch.konsistenz'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
         // Zum Testen: gradlew assembleRelease -PstartUrl=http://localhost:8137/ (mit adb reverse)
         buildConfigField 'String', 'START_URL', "\"${project.findProperty('startUrl') ?: 'https://dgrollmisch.github.io/konsistenz/'}\""
     }

@@ -1,7 +1,9 @@
 import { useState, useMemo } from '../vendor/preact.js';
-import { html, colorOf, fmtSet, toast, Seg, Back, Sheet, Picker, LineChart, Bars, GroupBars, Heat } from './ui.js';
+import { html, I, Body, Thumb, fmtSet, toast, Seg, Back, Sheet, Picker, LineChart, Bars, MuscleList, Heat } from './ui.js';
+import { EQUIPMENT, MUSCLES, mainMuscle, usable } from './catalog.js';
+import { ExerciseSheet, MuscleInfo, Lessons } from './views-learn.js';
 import { useStore, exercises, put, del, setKv, setSettings, makeSet, importBackup, get } from './store.js';
-import { inRange, volumeByGroup, gains, series, blocks, hourHistogram, weekSummary, weeksBetween, activeDays } from './stats.js';
+import { inRange, muscleLoad, heatOf, scores, gains, series, blocks, hourHistogram, weeksBetween, activeDays } from './stats.js';
 import { dateKey, addDays, weekStart, fmtShort, fmtMid, fmtLong, fmtTime, fmtDur, fmtPace, num, daysBetween } from './dates.js';
 import { splits, toGpx } from './geo.js';
 import { makeBackup } from './migrate.js';
@@ -16,7 +18,7 @@ const Route = ({ points }) => {
   const k = Math.cos((points[0].lat * Math.PI) / 180), xs = points.map((p) => p.lon * k), ys = points.map((p) => -p.lat);
   const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, s = Math.max(w, h * 1.6, 1e-5);
   const P = (i) => [((xs[i] - x0 + (s - w) / 2) / s) * 300 + 10, ((ys[i] - y0 + (s / 1.6 - h) / 2) / s) * 300 + 10].map((n) => n.toFixed(1));
-  return html`<svg viewBox="0 0 320 208" style="width:100%;display:block;background:var(--sunk);border-radius:16px" role="img" aria-label="Gelaufene Strecke"><path d=${points.map((p, i) => `${i && !p.brk ? 'L' : 'M'}${P(i).join(',')}`).join('')} fill="none" stroke="var(--chalk)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /><circle cx=${P(0)[0]} cy=${P(0)[1]} r="6" fill="#199e70" /><circle cx=${P(points.length - 1)[0]} cy=${P(points.length - 1)[1]} r="6" fill="#e5484d" /></svg>`;
+  return html`<svg viewBox="0 0 320 208" style="width:100%;display:block;background:var(--sunk);border-radius:16px" role="img" aria-label="Gelaufene Strecke"><path d=${points.map((p, i) => `${i && !p.brk ? 'L' : 'M'}${P(i).join(',')}`).join('')} fill="none" stroke="var(--ink)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /><circle cx=${P(0)[0]} cy=${P(0)[1]} r="6" fill="#a3a0a0" /><circle cx=${P(points.length - 1)[0]} cy=${P(points.length - 1)[1]} r="6" fill="#dc3b2f" /></svg>`;
 };
 const Stat = ({ l, v }) => html`<div><p class="small mute">${l}</p><p class="num" style="font-size:22px;font-weight:600">${v}</p></div>`;
 
@@ -40,7 +42,7 @@ export const Run = () => {
       ${r.error && html`<p class="bad small">${r.error}</p>`}${!r.error && !r.clean.length && html`<p class="mute small">Suche GPS-Signal …</p>`}<${Route} points=${r.clean} /></div>
       <div class="stack" style="margin-top:16px">${r.status === 'active' ? html`<button class="btn main" onClick=${rec.pause}>Pause</button>` : html`<button class="btn main" onClick=${rec.resume}>Weiterlaufen</button><button class="btn" onClick=${async () => setOpen(await rec.finish())}>Beenden und speichern</button><button class="link" onClick=${() => confirm('Diesen Lauf verwerfen?') && rec.discard()}>Verwerfen</button>`}</div></div>`;
   }
-  return html`<div><h1>Laufen</h1><button class="btn main wide" style="margin-top:16px;min-height:64px;font-size:20px" onClick=${rec.start}>Lauf starten</button>
+  return html`<div><h1>Laufen</h1><button class="btn main wide" style="margin-top:14px" onClick=${rec.start}>Lauf starten</button>
     <p class="small mute" style="margin-top:10px">${isNative ? 'Die Aufzeichnung läuft auch mit ausgeschaltetem Bildschirm weiter.' : 'Im Browser muss der Bildschirm beim Laufen an bleiben. In der Android-App nicht.'}</p>
     ${runs.length > 0 && html`<div class="card"><h2>Kilometer pro Woche</h2><${Bars} data=${weeks} unit="km" every=${3} /></div>
     <div class="card"><h2>Läufe</h2>${runs.map((x) => html`<button class="opt" onClick=${() => setOpen(x)}><span class="grow" style="font-size:16px;width:auto">${fmtMid(x.date)}</span><b class="num">${num(x.distance / 1000, 2)} km</b><span class="mute num">${fmtPace(x.duration / (x.distance / 1000))}</span></button>`)}</div>`}
@@ -48,39 +50,46 @@ export const Run = () => {
 };
 
 // ---------- Verlauf
-const RANGES = [['28', '4 Wochen'], ['84', '3 Monate'], ['182', '6 Monate'], ['all', 'Alles']];
+const RANGES = [['7', 'Woche'], ['28', '4 Wochen'], ['84', '3 Monate'], ['all', 'Alles']];
 const AiReport = ({ r }) => { const map = exercises(), state = get(); const part = (t, l) => l.length > 0 && html`<h3 style="margin-top:12px">${t}</h3><ul>${l.map((x) => html`<li>${x}</li>`)}</ul>`;
   return html`<div style="margin-top:12px"><p><b>${r.fazit}</b></p>${part('Das geht voran', r.fortschritte)}${part('Daran hakt es', r.baustellen)}${part('Nächste Schritte', r.naechste_schritte)}
-    ${r.grafiken.map((id) => { const ex = map.get(id); const s = series(inRange(state.sets, r.from, r.to), ex); return html`<h3 style="margin-top:16px">${ex.name}</h3><${LineChart} ...${s} color=${colorOf(ex)} />`; })}</div>`; };
+    ${r.grafiken.map((id) => { const ex = map.get(id); const s = series(inRange(state.sets, r.from, r.to), ex); return html`<h3 style="margin-top:16px">${ex.name}</h3><${LineChart} ...${s} />`; })}</div>`; };
 
 export const Stats = ({ go }) => {
   const state = useStore(), map = exercises(), today = dateKey();
-  const [range, setRange] = useState('84'), [exId, setEx] = useState(null), [busy, setBusy] = useState(false), [report, setReport] = useState(null), [err, setErr] = useState(null), [day, setDay] = useState('');
-  const first = [...activeDays(state)].sort()[0] || today;
-  const from = range === 'all' ? first : addDays(today, -range + 1);
+  const [range, setRange] = useState('28'), [back, setBack] = useState(0), [exId, setEx] = useState(null), [busy, setBusy] = useState(false), [report, setReport] = useState(null), [err, setErr] = useState(null), [day, setDay] = useState(''), [sel, setSel] = useState(null), [info, setInfo] = useState(null);
+  const first = [...activeDays(state)].sort()[0] || today, n = +range;
+  const to = range === 'all' ? today : addDays(today, -n * back), from = range === 'all' ? first : addDays(to, -n + 1);
   const d = useMemo(() => {
-    const sets = inRange(state.sets, from, today), counts = {};
+    const sets = inRange(state.sets, from, to), counts = {};
     sets.forEach((s) => { counts[s.ex] = (counts[s.ex] || 0) + 1; });
-    const bl = blocks(sets), start = from > first ? from : first;
-    return { sets, order: Object.entries(counts).filter(([id]) => map.has(id)).sort((a, b) => b[1] - a[1]).map(([id]) => id), bl, weeks: Math.max(1, (daysBetween(start, today) + 1) / 7), volume: volumeByGroup(sets, map), gains: gains(sets, map), hours: hourHistogram(sets),
-      perWeek: weeksBetween(start, today).slice(-26).map((w) => ({ l: fmtShort(w), long: `Woche ab ${fmtShort(w)}`, v: inRange(sets, w, addDays(w, 6)).length })) };
-  }, [state.sets, state.runs, state.custom, from, today]);
+    // Beginnt das Training mitten im Zeitraum, zählt der Schnitt erst ab dann
+    const start = first > from && first <= to ? first : from, bl = blocks(sets), load = muscleLoad(state, map, start, to);
+    return { sets, load, order: Object.entries(counts).filter(([id]) => map.has(id)).sort((a, b) => b[1] - a[1]).map(([id]) => id), bl, gains: gains(sets, map), hours: hourHistogram(sets),
+      perWeek: weeksBetween(start, to).slice(-26).map((w) => ({ l: fmtShort(w), long: `Woche ab ${fmtShort(w)}`, v: inRange(sets, w, addDays(w, 6)).length })) };
+  }, [state.sets, state.runs, state.custom, from, to]);
   const ex = map.get(d.order.includes(exId) ? exId : d.order[0]);
-  const evaluate = async () => { setBusy(true); setErr(null); try { setReport(await ai.analyse(state, map, from, today)); } catch (e) { setErr(e.message); } setBusy(false); };
+  const evaluate = async () => { setBusy(true); setErr(null); try { setReport(await ai.analyse(state, map, from, to)); } catch (e) { setErr(e.message); } setBusy(false); };
+  const shift = (x) => { setBack(back + x); setReport(null); setSel(null); };
   const g = d.gains.filter((x) => Math.abs(x.pct) >= 1), train = d.bl.filter((b) => b.kind === 'training').length;
-  return html`<div><h1>Verlauf</h1><${Seg} value=${range} options=${RANGES} onChange=${(v) => { setRange(v); setReport(null); }} />
-    ${!d.sets.length ? html`<p class="card">In diesem Zeitraum gibt es noch keine Kraftsätze. Trag heute den ersten ein, dann füllt sich diese Seite.</p>` : html`
-    <div class="card"><h2>Steigerungen</h2>${g.length ? g.slice(0, 6).map((x) => html`<div class="set"><span class=${x.pct > 0 ? 'good' : 'bad'} aria-hidden="true">${x.pct > 0 ? '▲' : '▼'}</span><span class="grow">${x.name}<span class="small mute num" style="display:block">${num(x.before)} auf ${num(x.after)} ${x.unit}, ${x.days} Tage</span></span><b class="num">${x.pct > 0 ? '+' : ''}${num(x.pct, 0)} %</b></div>`) : html`<p class="small mute" style="margin-top:6px">Dafür braucht es mindestens vier Trainingstage mit derselben Übung.</p>`}</div>
-    <div class="card"><h2>Verlauf pro Übung</h2><label class="field" style="margin:8px 0"><span class="small">Übung</span><select value=${ex.id} onChange=${(e) => setEx(e.target.value)}>${d.order.map((id) => html`<option value=${id}>${map.get(id).name}</option>`)}</select></label>
-      <p class="small mute">${series(d.sets, ex).label}</p><${LineChart} key=${ex.id + range} ...${series(d.sets, ex)} color=${colorOf(ex)} /></div>
-    <div class="card"><h2>Sätze pro Woche und Muskel</h2><p class="small mute" style="margin-bottom:12px">Schnitt im Zeitraum. Der Strich ist das Ziel, Hilfsmuskeln zählen halb.</p><${GroupBars} volume=${d.volume} weeks=${d.weeks} /></div>
-    <div class="card"><h2>Sätze pro Woche</h2><${Bars} data=${d.perWeek} unit="Sätze" every=${Math.ceil(d.perWeek.length / 5)} /></div>
-    <div class="card"><h2>Wann du trainierst</h2><${Bars} data=${d.hours.map((v, h) => ({ l: h, long: `${h} bis ${h + 1} Uhr`, v }))} unit="Sätze" every=${6} /><p class="small mute">${train} Trainings am Stück, ${d.bl.length - train} kleine Snacks zwischendurch.</p></div>`}
-    <div class="card"><h2>Kalender</h2><${Heat} sets=${state.sets} runs=${state.runs} /><label class="field" style="margin-top:12px">Tag ansehen<input type="date" max=${today} value=${day} onInput=${(e) => setDay(e.target.value)} /></label></div>
+  const by = Object.entries(d.load).map(([k, v]) => [MUSCLES[k].name, v / MUSCLES[k].target]).sort((a, b) => b[1] - a[1]);
+  return html`<div><h1>Verlauf</h1><${Seg} value=${range} options=${RANGES} onChange=${(v) => { setRange(v); setBack(0); setReport(null); setSel(null); }} />
+    <div class="row between" style="margin:6px -12px 6px">${range !== 'all' ? html`<button class="icon" aria-label="Früherer Zeitraum" disabled=${from <= first} style=${from <= first ? 'opacity:.25' : ''} onClick=${() => shift(1)}><${I} n="back" /></button>` : html`<span></span>`}<span class="small">${fmtShort(from)} bis ${to === today ? 'heute' : fmtShort(to)}</span>${range !== 'all' ? html`<button class="icon" aria-label="Späterer Zeitraum" disabled=${!back} style=${back ? '' : 'opacity:.25'} onClick=${() => shift(-1)}><${I} n="next" /></button>` : html`<span></span>`}</div>
+    <${Body} heat=${heatOf(d.load)} h=${300} sel=${sel} onPick=${(m) => setSel(sel === m ? null : m)} />
+    ${(d.sets.length > 0 || inRange(state.runs, from, to).length > 0) && html`<p style="margin-top:14px">Am besten versorgt: <b>${by[0][0]}</b> und <b>${by[1][0]}</b>. Zu kurz kommen <b>${by.at(-1)[0]}</b> und <b>${by.at(-2)[0]}</b>.</p>`}
+    <section class="sec"><h2>Sätze pro Woche</h2><p class="small mute">Schnitt im Zeitraum. Mitarbeitende Muskeln zählen anteilig, Laufen zählt etwas für die Beine. Das zeigt, wie viel du trainiert hast, nicht wie stark ein Muskel gewachsen ist.</p><${MuscleList} load=${d.load} sel=${sel} onPick=${(m) => setSel(sel === m ? null : m)} />${sel && html`<${MuscleInfo} m=${sel} load=${d.load} sets=${d.sets} onOpen=${setInfo} />`}</section>
+    ${!d.sets.length ? html`<p class="card">In diesem Zeitraum gibt es keine Kraftsätze.</p>` : html`
+    <section class="sec"><h2>Steigerungen</h2>${g.length ? g.slice(0, 6).map((x) => html`<button class="set" style="padding:8px 0" onClick=${() => setInfo(x.ex)}><span class="grow">${x.name}<span class="small mute num" style="display:block">${num(x.before)} auf ${num(x.after)} ${x.unit}, ${x.days} Tage</span></span><b class=${`num ${x.pct > 0 ? 'good' : 'bad'}`}>${x.pct > 0 ? '+' : ''}${num(x.pct, 0)} %</b></button>`) : html`<p class="small mute" style="margin-top:4px">Dafür braucht es mindestens vier Trainingstage mit derselben Übung.</p>`}</section>
+    <section class="sec"><h2>Verlauf pro Übung</h2><label class="field" style="margin:8px 0"><select aria-label="Übung" value=${ex.id} onChange=${(e) => setEx(e.target.value)}>${d.order.map((id) => html`<option value=${id}>${map.get(id).name}</option>`)}</select></label>
+      <p class="small mute">${series(d.sets, ex).label}</p><${LineChart} key=${ex.id + from} ...${series(d.sets, ex)} /></section>
+    ${d.perWeek.length > 1 && html`<section class="sec"><h2>Alle Sätze je Woche</h2><${Bars} data=${d.perWeek} unit="Sätze" every=${Math.ceil(d.perWeek.length / 5)} /></section>`}
+    <section class="sec"><h2>Wann du trainierst</h2><${Bars} data=${d.hours.map((v, h) => ({ l: h, long: `${h} bis ${h + 1} Uhr`, v }))} unit="Sätze" every=${6} /><p class="small mute">${train} ${train === 1 ? 'Training' : 'Trainings'} am Stück, ${d.bl.length - train} Snacks zwischendurch.</p></section>`}
+    <section class="sec"><h2>Auswertung von Claude</h2><p class="small mute" style="margin:4px 0 12px">Claude bekommt Summen, Bestwerte und deine Rückmeldungen, keine Strecken und keine Fotos.</p>
+      ${ai.getKey() ? html`<button class="btn wide" disabled=${busy || !d.sets.length} onClick=${evaluate}>${busy ? 'Claude liest deine Daten …' : 'Zeitraum auswerten'}</button>` : html`<button class="btn wide" onClick=${() => go('settings')}>API-Schlüssel hinterlegen</button>`}
+      ${err && html`<p class="bad small" style="margin-top:10px">${err}</p>`}${report && html`<${AiReport} r=${report} />`}</section>
+    <section class="sec"><h2>Kalender</h2><${Heat} sets=${state.sets} runs=${state.runs} /><label class="field" style="margin-top:12px">Tag ansehen<input type="date" max=${today} value=${day} onInput=${(e) => setDay(e.target.value)} /></label></section>
     ${day && (state.sets.some((s) => s.date === day) ? html`<${DayList} sets=${state.sets.filter((s) => s.date === day)} title=${fmtLong(day)} />` : html`<p class="card">Am ${fmtMid(day)} sind keine Sätze eingetragen.</p>`)}
-    <div class="card"><h2>Auswertung von Claude</h2><p class="small mute" style="margin:6px 0 12px">Claude bekommt Summen und Bestwerte dieses Zeitraums, keine Strecken und keine Fotos.</p>
-      ${ai.getKey() ? html`<button class="btn main wide" disabled=${busy || !d.sets.length} onClick=${evaluate}>${busy ? 'Claude liest deine Daten …' : 'Zeitraum auswerten'}</button>` : html`<button class="btn wide" onClick=${() => go('settings')}>API-Schlüssel hinterlegen</button>`}
-      ${err && html`<p class="bad small" style="margin-top:10px">${err}</p>`}${report && html`<${AiReport} r=${report} />`}</div></div>`;
+    ${info && html`<${ExerciseSheet} id=${info} onClose=${() => setInfo(null)} />`}</div>`;
 };
 
 // ---------- Coach
@@ -95,25 +104,28 @@ export const Coach = ({ go }) => {
     put('sets', draft.sets.map((s, i) => { const past = s.daysAgo > 0; const ts = past ? new Date(`${addDays(dateKey(), -s.daysAgo)}T12:00:00`).getTime() + i * 1000 : now - (draft.sets.length - 1 - i) * 1000; return makeSet(s.ex, Math.round(s.value), s.kg, { ts, exact: !past, src: 'ki' }); }));
     toast(`${draft.sets.length} ${draft.sets.length === 1 ? 'Satz' : 'Sätze'} eingetragen`); setDraft(null); setText('');
   };
-  if (!ai.getKey()) return html`<div><h1>Coach</h1><div class="card stack"><p>Mit einem Claude-API-Schlüssel kannst du Sätze einfach hinschreiben oder diktieren und dir Rat zu deinem Plan holen. Alles andere in der App geht auch ohne.</p><button class="btn main" onClick=${() => go('settings')}>Schlüssel hinterlegen</button></div></div>`;
-  return html`<div><h1>Coach</h1>
+  const sc = useMemo(() => scores(state, map), [state.sets, state.runs, state.settings.goal]);
+  const kpi = (l, v, t) => html`<div><p class="score num">${v === null ? '–' : v}</p><h3>${l}</h3><p class="small mute">${t}</p></div>`;
+  const head = html`<h1>Coach</h1><section style="margin-top:16px"><div class="three">${kpi('Konsistenz', sc.konsistenz, sc.konsistenz === null ? 'ab einer Woche Daten' : `${sc.trained} von ${sc.goal} Trainings`)}${kpi('Fortschritt', sc.fortschritt, sc.fortschritt === null ? 'ab vier Tagen je Übung' : 'Anteil der Übungen mit Steigerung')}${kpi('Balance', sc.balance, sc.balance === null ? 'ab einer Woche Daten' : 'wie gut alle Muskeln versorgt sind')}</div><p class="small mute" style="margin-top:10px">Letzte vier Wochen, je bis 100.</p></section>`;
+  if (!ai.getKey()) return html`<div>${head}<div class="card stack"><p>Mit einem Claude-API-Schlüssel bewertet Claude deine Trainings, plant die nächste Einheit und trägt Sätze aus Freitext ein. Anleitungen, Muskelfigur und angepasste Vorgaben gehen auch ohne.</p><button class="btn main" onClick=${() => go('settings')}>Schlüssel hinterlegen</button></div><${Lessons} /></div>`;
+  return html`<div>${head}
     <div class="card stack"><h2>Schnell eintragen</h2><textarea aria-label="Was hast du gemacht?" placeholder="3x12 Liegestütze, dann 4x15 Swings mit 16 kg" value=${text} onInput=${(e) => setText(e.target.value)}></textarea>
       ${!draft && html`<button class="btn main" disabled=${busy || !text.trim()} onClick=${read}>${busy === 'entry' ? 'Claude liest …' : 'Sätze erkennen'}</button>`}${err?.kind === 'entry' && html`<p class="bad small">${err.text}</p>`}
-      ${draft && html`<div>${draft.sets.map((s, i) => { const ex = map.get(s.ex); return html`<div class="set" style=${`--g:${colorOf(ex)}`}><span class="chip"></span><span class="grow">${ex.name}${s.daysAgo > 0 && html`<span class="small mute"> am ${fmtShort(addDays(dateKey(), -s.daysAgo))}</span>`}</span><b class="num">${fmtSet({ [ex.metric]: s.value, kg: s.kg })}</b><button class="icon" aria-label="Entfernen" onClick=${() => setDraft({ ...draft, sets: draft.sets.filter((_, j) => j !== i) })}>×</button></div>`; })}
+      ${draft && html`<div>${draft.sets.map((s, i) => { const ex = map.get(s.ex); return html`<div class="set"><span class="grow">${ex.name}${s.daysAgo > 0 && html`<span class="small mute"> am ${fmtShort(addDays(dateKey(), -s.daysAgo))}</span>`}</span><b class="num">${fmtSet({ [ex.metric]: s.value, kg: s.kg })}</b><button class="icon" aria-label="Entfernen" onClick=${() => setDraft({ ...draft, sets: draft.sets.filter((_, j) => j !== i) })}><${I} n="close" /></button></div>`; })}
         ${draft.unclear.length > 0 && html`<p class="small mute">Nicht erkannt: ${draft.unclear.join('; ')}</p>`}</div>
         <button class="btn main" disabled=${!draft.sets.length} onClick=${saveAll}>${draft.sets.length} ${draft.sets.length === 1 ? 'Satz' : 'Sätze'} eintragen</button><button class="link" onClick=${() => setDraft(null)}>Text ändern</button>`}</div>
-    <div class="card stack"><h2>Rat holen</h2>${['Passt mein Plan noch, oder soll ich etwas ändern?', 'Wie bringe ich mehr Rücken unter?', 'Was mache ich heute, wenn ich nur 10 Minuten habe?'].map((x) => html`<button class="btn" style="text-align:left;font-weight:500" disabled=${busy} onClick=${() => { setQ(x); ask(x); }}>${x}</button>`)}
+    <div class="card stack"><h2>Rat holen</h2>${['Wie schlage ich mich? Sei ehrlich.', 'Passt mein Plan noch, oder soll ich etwas ändern?', 'Was mache ich heute, wenn ich nur 10 Minuten habe?'].map((x) => html`<button class="btn" style="text-align:left;font-weight:500" disabled=${busy} onClick=${() => { setQ(x); ask(x); }}>${x}</button>`)}
       <textarea aria-label="Eigene Frage" placeholder="Eigene Frage" value=${q} onInput=${(e) => setQ(e.target.value)}></textarea><button class="btn main" disabled=${busy || !q.trim()} onClick=${() => ask(q)}>${busy === 'ask' ? 'Claude überlegt …' : 'Fragen'}</button>
       ${err?.kind === 'ask' && html`<p class="bad small">${err.text}</p>`}${ans && html`<p class="pre">${ans.text}</p>`}
-      ${ans?.plan && html`<div class="warmup"><h3>Vorgeschlagener Plan</h3>${ans.plan.map((w) => html`<p class="small" style="margin-top:8px"><b>${w.name}:</b> ${w.items.map((i) => `${i.sets}× ${map.get(i.ex).name}`).join(', ')}</p>`)}</div>
-        <button class="btn main" onClick=${() => { const old = state.plan; setKv('plan', ans.plan); setAns({ ...ans, plan: null }); toast('Neuer Plan übernommen', { label: 'Rückgängig', run: () => setKv('plan', old) }); }}>Plan übernehmen</button>`}</div></div>`;
+      ${ans?.plan && html`<div style="background:var(--sunk);border-radius:12px;padding:12px 14px"><h3>Vorgeschlagener Plan</h3>${ans.plan.map((w) => html`<p class="small" style="margin-top:8px"><b>${w.name}:</b> ${w.items.map((i) => `${i.sets}× ${map.get(i.ex).name}`).join(', ')}</p>`)}</div>
+        <button class="btn main" onClick=${() => { const old = state.plan; setKv('plan', ans.plan); setKv('nextUp', null); setAns({ ...ans, plan: null }); toast('Neuer Plan übernommen', { label: 'Rückgängig', run: () => setKv('plan', old) }); }}>Plan übernehmen</button>`}</div><${Lessons} /></div>`;
 };
 
 // ---------- Einstellungen
 const CheckIn = () => {
   const state = useStore(), id = weekStart(dateKey()), old = state.checkins.find((c) => c.id === id);
   const [d, setD] = useState(old || { id, weekStart: id, weight: '', waist: '', energy: 7, sleep: 7, motivation: 7, note: '', photoData: null }), [hist, setHist] = useState(false);
-  const range = (k, l) => html`<label class="field"><span class="row between"><span>${l}</span><b class="num">${d[k]} von 10</b></span><input type="range" min="1" max="10" style="padding:0;accent-color:var(--chalk)" value=${d[k]} onInput=${(e) => setD({ ...d, [k]: +e.target.value })} /></label>`;
+  const range = (k, l) => html`<label class="field"><span class="row between"><span>${l}</span><b class="num">${d[k]} von 10</b></span><input type="range" min="1" max="10" style="padding:0;accent-color:var(--ink)" value=${d[k]} onInput=${(e) => setD({ ...d, [k]: +e.target.value })} /></label>`;
   const photo = (e) => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => setD({ ...d, photoData: r.result }); r.readAsDataURL(f); };
   return html`<div class="card stack"><h2>Wochen-Check-in</h2><div class="row"><label class="field grow">Gewicht in kg<input inputmode="decimal" value=${d.weight} onInput=${(e) => setD({ ...d, weight: e.target.value })} /></label><label class="field grow">Bauch in cm<input inputmode="decimal" value=${d.waist} onInput=${(e) => setD({ ...d, waist: e.target.value })} /></label></div>
     ${range('energy', 'Energie')}${range('sleep', 'Schlaf')}${range('motivation', 'Motivation')}
@@ -137,14 +149,15 @@ export const Settings = ({ go }) => {
     ${isNative && html`<div class="card stack"><h2>Widget</h2><p class="small mute">Legt den Eintrager auf deinen Startbildschirm.</p><button class="btn main" onClick=${() => { if (!pinWidget()) toast('Bitte lange auf den Startbildschirm drücken und Widgets wählen.'); }}>Widget hinzufügen</button></div>`}
     <div class="card stack"><h2>Training</h2><label class="field">Trainings pro Woche<select value=${s.goal} onChange=${(e) => setSettings({ goal: +e.target.value })}>${[1, 2, 3, 4, 5, 6].map((n) => html`<option value=${n}>${n}</option>`)}</select></label>
       <label class="field">Pause zwischen Sätzen<select value=${s.rest} onChange=${(e) => setSettings({ rest: +e.target.value })}>${[45, 60, 75, 90, 120, 180].map((n) => html`<option value=${n}>${n} Sekunden</option>`)}</select></label>
+      <div class="field">Das habe ich zu Hause${Object.entries(EQUIPMENT).map(([k, l]) => html`<label class="row" style="min-height:40px;color:var(--ink);font-size:16px"><input type="checkbox" style="width:20px;height:20px;accent-color:var(--red)" checked=${s.equipment.includes(k)} onChange=${(e) => setSettings({ equipment: e.target.checked ? [...s.equipment, k] : s.equipment.filter((q) => q !== k) })} />${l}</label>`)}</div>
       <${Weights} kind="dumbbell" label="Meine Hantelgewichte in kg" /><${Weights} kind="kettlebell" label="Meine Kettlebells in kg" /></div>
-    <div class="card"><h2>Übungen im Schnelleintrag und Widget</h2>${s.favs.filter((id) => map.has(id)).map((id, i) => html`<div class="row" style="gap:2px"><span class="grow">${map.get(id).emoji} ${map.get(id).name}</span>${i > 0 && html`<button class="step" aria-label="Nach oben" onClick=${() => fav(s.favs.indexOf(id))}>↑</button>`}${s.favs.length > 1 && html`<button class="step" aria-label="Entfernen" onClick=${() => setSettings({ favs: s.favs.filter((f) => f !== id) })}>×</button>`}</div>`)}<button class="btn wide" style="margin-top:10px" onClick=${() => setAdd(true)}>Übung hinzufügen</button></div>
+    <div class="card"><h2>Übungen im Schnelleintrag und Widget</h2>${s.favs.filter((id) => map.has(id)).map((id, i) => html`<div class="row" style="gap:2px"><span class="grow">${map.get(id).name}</span>${i > 0 && html`<button class="step" aria-label="Nach oben" onClick=${() => fav(s.favs.indexOf(id))}><${I} n="lift" /></button>`}${s.favs.length > 1 && html`<button class="step" aria-label="Entfernen" onClick=${() => setSettings({ favs: s.favs.filter((f) => f !== id) })}><${I} n="close" /></button>`}</div>`)}<button class="btn wide" style="margin-top:10px" onClick=${() => setAdd(true)}>Übung hinzufügen</button></div>
     <${CheckIn} />
     <div class="card stack"><h2>Claude</h2><label class="field">API-Schlüssel<input type="password" autocomplete="off" placeholder="sk-ant-…" value=${key} onInput=${(e) => setKey(e.target.value)} /></label><button class="btn main" onClick=${() => { ai.setKey(key.trim()); toast(key.trim() ? 'Schlüssel gespeichert' : 'Schlüssel entfernt'); }}>Schlüssel speichern</button>
       <label class="field">Modell<select value=${s.model} onChange=${(e) => setSettings({ model: e.target.value })}>${ai.MODELS.map(([v, l]) => html`<option value=${v}>${l}</option>`)}</select></label><p class="small mute">Der Schlüssel bleibt auf diesem Gerät und ist in keiner Sicherung enthalten.</p></div>
     <div class="card stack"><h2>Daten</h2><p class="small mute">${state.sets.length} Sätze, ${state.runs.length} Läufe, ${state.checkins.length} Check-ins. Alles liegt nur auf diesem Gerät.</p>
       <button class="btn main" onClick=${() => saveFile(`konsistenz_${dateKey()}.json`, 'application/json', makeBackup(state))}>Sicherung speichern</button>
       <label class="field">Sicherung einlesen (ergänzt, löscht nichts)<input type="file" accept=".json,application/json" onChange=${imp} /></label></div>
-    <p class="small mute" style="text-align:center;margin-top:20px">Konsistenz 4.0</p>
+    <p class="small mute" style="text-align:center;margin-top:20px">Konsistenz 4.1. Zeichnungen: Bryl Lim, <a href="https://github.com/bryllim/workout-guide" target="_blank" rel="noopener">Workout Guide</a>, teils nach Everkinetic, bearbeitet, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Muskelfigur: Hicham Elabbassi, MIT.</p>
     ${add && html`<${Picker} onClose=${() => setAdd(false)} onPick=${(id) => { if (!s.favs.includes(id)) setSettings({ favs: [...s.favs, id] }); setAdd(false); }} />`}</div>`;
 };

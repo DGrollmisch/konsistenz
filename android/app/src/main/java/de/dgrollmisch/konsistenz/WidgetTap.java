@@ -13,7 +13,6 @@ import org.json.JSONObject;
 /** Verarbeitet die Knöpfe im Widget. */
 public class WidgetTap extends BroadcastReceiver {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
-    private static final String[] CHEERS = {"Stark!", "Sitzt!", "Weiter so!", "Läuft!", "Sauber!", "Boom!"};
     private static Runnable reset;
 
     @Override public void onReceive(Context context, Intent intent) {
@@ -32,7 +31,7 @@ public class WidgetTap extends BroadcastReceiver {
                 case "log":
                     JSONObject e = d.exercise();
                     d.log();
-                    cheer = "+" + e.optInt("value") + ("secs".equals(e.optString("metric")) ? " s" : "") + "\n" + CHEERS[(int) (System.currentTimeMillis() % CHEERS.length)];
+                    cheer = "+" + e.optInt("value") + ("secs".equals(e.optString("metric")) ? "s" : "");
                     c.getSystemService(Vibrator.class).vibrate(VibrationEffect.createOneShot(35, VibrationEffect.DEFAULT_AMPLITUDE));
                     break;
                 default: return;
@@ -41,7 +40,7 @@ public class WidgetTap extends BroadcastReceiver {
         if (reset != null) MAIN.removeCallbacks(reset);
         LogWidget.renderAll(c, cheer);
         if (cheer != null) {
-            // Jubel kurz stehen lassen, dann zurück zum Knopf
+            // Bestätigung kurz stehen lassen, dann zurück zum Knopf
             PendingResult r = goAsync();
             MAIN.postDelayed(r::finish, 1600);
             reset = () -> LogWidget.renderAll(c, null);

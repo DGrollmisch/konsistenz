@@ -1,53 +1,63 @@
-// Trainingsplan und Steigerungslogik. Begründung: docs/STRATEGIE.md
+// Trainingsplan und Coach-Logik ohne KI. Begründung: docs/STRATEGIE.md
+import { CATALOG, musclesOf, MUSCLES, usable } from './catalog.js';
+
+// Einstieg mit zwei Sätzen pro Übung. Der Coach baut nach jeder gut verkrafteten Einheit aus (adaptPlan).
+const w = (id, name, list) => ({ id, name, items: list.map((ex) => ({ ex, sets: 2 })) });
 export const DEFAULT_PLAN = [
-  { id: 'a', name: 'Drücken & Rudern', items: [
-    { ex: 'pushup', sets: 3 }, { ex: 'db_row', sets: 3 }, { ex: 'kb_goblet', sets: 3 },
-    { ex: 'db_curl', sets: 2 }, { ex: 'db_triceps', sets: 2 }, { ex: 'plank', sets: 2 },
-  ] },
-  { id: 'b', name: 'Kettlebell & Rücken', items: [
-    { ex: 'kb_swing', sets: 4 }, { ex: 'kb_press', sets: 3 }, { ex: 'db_bentrow', sets: 3 },
-    { ex: 'pushup', sets: 2 }, { ex: 'superman', sets: 2 }, { ex: 'deadbug', sets: 2 },
-  ] },
-  { id: 'c', name: 'Brust, Arme & Rumpf', items: [
-    { ex: 'db_floorpress', sets: 3 }, { ex: 'db_renegade', sets: 3 }, { ex: 'db_rdl', sets: 3 },
-    { ex: 'pushup_diamond', sets: 2 }, { ex: 'db_reversefly', sets: 2 }, { ex: 'sideplank', sets: 2 },
-  ] },
+  w('a', 'Brust und Rücken', ['pushup', 'db_row', 'kb_goblet', 'db_curl', 'db_triceps', 'plank']),
+  w('b', 'Schultern und Rückseite', ['kb_deadlift', 'db_press', 'db_bentrow', 'pushup_close', 'superman', 'sideplank']),
+  w('c', 'Ganzer Körper', ['db_floorpress', 'kb_row', 'db_lunge', 'db_reversefly', 'db_hammer', 'deadbug']),
 ];
+export const MAX_SETS = 4;
+export const MAX_MINUTES = 34;
 
-// Kleine Einheiten für zwischendurch. Reihum, damit der Rücken nicht zu kurz kommt.
-export const SNACKS = [
-  { name: 'Drück-Snack', ex: 'pushup' },
-  { name: 'Rücken-Snack', ex: 'superman' },
-  { name: 'Bauch-Snack', ex: 'plank' },
-  { name: 'Ruder-Snack', ex: 'db_row' },
-  { name: 'Rumpf-Snack', ex: 'birddog' },
-];
+export const SNACKS = ['pushup', 'superman', 'plank', 'db_row', 'ytw', 'bridge', 'birddog'];
 
-const stepUp = (kg, weights, load) => {
-  const higher = (weights || []).filter((w) => w > kg).sort((a, b) => a - b);
-  if (higher.length) return higher[0];
-  if (weights?.length) return null; // schwerstes vorhandenes Gewicht erreicht
-  return kg + (load === 'kettlebell' ? 4 : 1);
+export const FEEL = { leicht: 'Zu leicht', passt: 'Genau richtig', schwer: 'Zu schwer' };
+
+const keyOf = (ex) => (ex.metric === 'secs' ? 'secs' : 'reps');
+const step = (kg, weights, load, dir) => {
+  const list = [...(weights || [])].sort((a, b) => a - b);
+  if (list.length) return (dir > 0 ? list.find((x) => x > kg) : list.filter((x) => x < kg).at(-1)) ?? null;
+  const next = kg + dir * (load === 'kettlebell' ? 4 : 1);
+  return next > 0 ? next : null;
 };
 
-// Doppelte Steigerung: erst Wiederholungen bis zum oberen Ende, dann mehr Gewicht.
-// lastSets: Sätze der Übung vom letzten Trainingstag
-export const nextTarget = (ex, lastSets, weights = []) => {
-  const key = ex.metric === 'secs' ? 'secs' : 'reps';
+// Vorgabe für das nächste Mal aus den Sätzen vom letzten Tag und der Rückmeldung dazu.
+// swap: vorgeschlagene schwerere oder leichtere Variante
+export const nextTarget = (ex, lastSets, weights = [], equipment = null) => {
+  const key = keyOf(ex);
   const valid = (lastSets || []).filter((s) => s[key] > 0);
-  if (!valid.length) return { value: ex.lo, kg: ex.load ? (weights[0] ?? null) : null, why: 'Startwert' };
+  if (!valid.length) return { value: ex.lo, kg: ex.load ? (weights.length ? Math.min(...weights) : null) : null, why: ex.load ? 'Zum Kennenlernen: ein leichtes Gewicht' : 'Zum Kennenlernen' };
   const kg = ex.load ? Math.max(0, ...valid.map((s) => s.kg || 0)) || null : null;
-  const atTop = valid.filter((s) => !ex.load || (s.kg || 0) === (kg || 0));
-  const worst = Math.min(...atTop.map((s) => s[key]));
+  const top = valid.filter((s) => !ex.load || (s.kg || 0) === (kg || 0));
+  const worst = Math.min(...top.map((s) => s[key]));
+  const feel = [...valid].reverse().find((s) => s.feel)?.feel || 'passt';
   const inc = key === 'secs' ? 5 : 1;
-  if (worst >= ex.hi) {
-    if (ex.load && kg) {
-      const up = stepUp(kg, weights, ex.load);
-      if (up) return { value: ex.lo, kg: up, why: 'Mehr Gewicht' };
-    }
-    return { value: worst + inc, kg, why: ex.load ? 'Schwerstes Gewicht erreicht, also langsamer oder öfter' : 'Schwerere Variante möglich' };
+  const variant = (id) => { const v = CATALOG.find((e) => e.id === id); return v && (!equipment || usable(v, equipment)) ? id : null; };
+  const harder = (why) => {
+    const up = ex.load && kg ? step(kg, weights, ex.load, 1) : null;
+    if (up) return { value: ex.lo, kg: up, why: `${why}, also mehr Gewicht` };
+    const v = variant(ex.up);
+    if (v) return { value: worst, kg, swap: v, why: `${why}, Zeit für eine schwerere Variante` };
+    return { value: worst + inc, kg, why: `${why}, also langsamer absenken und eine mehr` };
+  };
+
+  if (feel === 'schwer') {
+    if (worst >= ex.lo) return { value: worst, kg, why: 'War schwer, also noch einmal gleich' };
+    const down = ex.load && kg ? step(kg, weights, ex.load, -1) : null;
+    if (down) return { value: ex.lo, kg: down, why: 'War zu schwer, also weniger Gewicht' };
+    const v = variant(ex.down);
+    if (v) return { value: ex.lo, kg, swap: v, why: 'War zu schwer, also eine leichtere Variante' };
+    return { value: Math.max(1, worst - inc), kg, why: 'War zu schwer, also etwas weniger' };
   }
-  return { value: Math.max(ex.lo, worst + inc), kg, why: key === 'secs' ? '5 Sekunden mehr' : 'Eine mehr als zuletzt' };
+  if (feel === 'leicht') {
+    if (worst >= ex.hi || (ex.load && kg && worst >= (ex.lo + ex.hi) / 2)) return harder('War leicht');
+    const value = Math.min(ex.hi, worst + 3 * inc);
+    return { value, kg, why: value === ex.hi ? 'War leicht, also bis ans obere Ende' : 'War leicht, also deutlich mehr' };
+  }
+  if (worst >= ex.hi) return harder('Oberes Ende erreicht');
+  return { value: Math.max(Math.min(ex.lo, worst + 2 * inc), worst + inc), kg, why: key === 'secs' ? '5 Sekunden mehr als zuletzt' : 'Eine mehr als zuletzt' };
 };
 
 // Nächste Einheit im Plan: die nach der zuletzt gemachten
@@ -61,3 +71,39 @@ export const nextWorkout = (plan, sessions) => {
 // Grobe Dauer: 40 s Arbeit und 60 s Pause pro Satz, einseitige Übungen etwas länger
 export const estimateMinutes = (workout, exMap) =>
   Math.round(workout.items.reduce((sum, i) => sum + i.sets * (exMap.get(i.ex)?.side ? 115 : 100), 0) / 60);
+
+// Nach dem Training: Einheit für das nächste Mal anpassen und jede Änderung begründen.
+// items: Übungen der gemachten Einheit, setsOf(i): deren Sätze, perWeek: aktuelle Wochensätze pro Muskel
+export const adaptWorkout = (workout, items, setsOf, exMap, { weights, equipment, perWeek }) => {
+  const changes = [];
+  let easy = 0, hard = 0, rated = 0;
+  const next = workout.items.map((it) => ({ ...it }));
+  items.forEach((it, i) => {
+    const ex = exMap.get(it.ex), sets = setsOf(i);
+    if (!ex || !sets.length) return;
+    const feel = [...sets].reverse().find((s) => s.feel)?.feel;
+    if (feel) { rated++; if (feel === 'leicht') easy++; if (feel === 'schwer') hard++; }
+    const slot = next.findIndex((n) => n.ex === it.ex);
+    const t = nextTarget(ex, sets, ex.load ? weights[ex.load] : [], equipment);
+    if (t.swap && slot >= 0 && !next.some((n) => n.ex === t.swap)) {
+      next[slot].ex = t.swap;
+      changes.push(`${exMap.get(t.swap).name} statt ${ex.name}. ${t.why}.`);
+    } else changes.push(`${ex.name}: ${t.value}${ex.metric === 'secs' ? ' Sekunden' : ' Wiederholungen'}${t.kg ? ` mit ${String(t.kg).replace('.', ',')} kg` : ''}. ${t.why}.`);
+  });
+  const complete = items.every((it, i) => setsOf(i).length >= it.sets);
+  if (hard > rated / 2) {
+    const big = next.filter((n) => n.sets > 2).sort((a, b) => b.sets - a.sets)[0];
+    if (big) { big.sets--; changes.push(`Ein Satz weniger bei ${exMap.get(big.ex).name}, weil das meiste schwer war.`); }
+  } else if (complete && rated) {
+    // Ausbauen, wo der Hauptmuskel seinem Wochenziel am weitesten hinterherhinkt
+    const need = (n) => { const [m] = musclesOf(exMap.get(n.ex))[0] || []; return m ? (perWeek[m] || 0) / MUSCLES[m].target : 9; };
+    const cap = easy > rated / 2 ? MAX_SETS : 3;
+    const grow = next.filter((n) => n.sets < cap && need(n) < 1).sort((a, b) => a.sets - b.sets || need(a) - need(b))[0];
+    if (grow) {
+      grow.sets++;
+      if (estimateMinutes({ items: next }, exMap) > MAX_MINUTES) grow.sets--;
+      else changes.push(`Ein Satz mehr bei ${exMap.get(grow.ex).name}, um den Muskel öfter zu treffen.`);
+    }
+  }
+  return { workout: { ...workout, items: next }, changes };
+};

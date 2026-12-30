@@ -4,26 +4,37 @@
 
 Ziel: wieder Muskelmasse aufbauen und fitter werden, mit Körpergewicht, Hanteln und Kettlebells zu Hause.
 
-- **Drei Ganzkörper-Einheiten pro Woche, je etwa 26 bis 30 Minuten.** Sie laufen reihum (A, B, C), mit mindestens einem Tag Pause. Fällt eine aus, geht es einfach mit der nächsten weiter.
-- **Dazwischen Snacks:** ein einzelner Satz, wann es passt. Die App schlägt die Übung vor, die am längsten zurückliegt: Drücken, Rücken, Bauch, Rudern, Rumpf.
-- **Zielmenge rund 10 Sätze pro Muskelgruppe und Woche** (Schultern, Beine und Bauch 8). Hilfsmuskeln zählen halb. Die ersten Wochen dürfen darunter liegen.
-- **Rücken bekommt mindestens so viele Sätze wie die Brust.** Rudern für den oberen Rücken, Swings und Kreuzheben für die hintere Kette, Superman, Bird Dog und Dead Bug für die Stabilität. Eine Klimmzugstange ist nicht nötig.
-- **Doppelte Steigerung:** erst mehr Wiederholungen bis zum oberen Ende des Bereichs, dann das nächste Gewicht und wieder unten anfangen. Ein bis zwei saubere Wiederholungen bleiben übrig.
+- **Drei Ganzkörper-Einheiten pro Woche, reihum,** mit mindestens einem Tag Pause.
+- **Einstieg mit zwei Sätzen pro Übung und wenig Gewicht,** rund 20 Minuten. Nach jeder vollständigen Einheit, die nicht überwiegend zu schwer war, kommt ein Satz dazu, dort wo ein Muskel sein Wochenziel am weitesten verfehlt. Obergrenze sind 34 Minuten.
+- **Rückmeldung pro Übung:** zu leicht, genau richtig, zu schwer. Sie bestimmt die nächste Vorgabe.
+  - genau richtig: eine Wiederholung mehr, am oberen Ende mehr Gewicht oder eine schwerere Variante
+  - zu leicht: deutlich mehr Wiederholungen oder gleich mehr Gewicht
+  - zu schwer: gleich bleiben, unterhalb des Bereichs weniger Gewicht oder eine leichtere Variante
+- **Die Übungen bleiben mehrere Wochen gleich.** Nicht jeden Tag ein neuer Plan, sonst ist Fortschritt nicht messbar.
+- **Ziele pro Muskel und Woche** stehen in `js/catalog.js`: 10 Sätze für Brust und oberen Rücken, 4 bis 8 für die übrigen.
+- **Snacks:** ein einzelner Satz zwischendurch, die Übung, die am längsten zurückliegt.
+- **Gerät:** Hanteln und Kettlebell reichen zum Start. Rudern heißt eine Hantel zum Körper ziehen, ein Rudergerät ist nicht nötig. Bänder lohnen sich vor allem für den Zug von oben und lassen sich später freischalten.
 
-| Einheit | Übungen (Sätze) |
+| Einheit | Übungen |
 |---|---|
-| A Drücken & Rudern | Liegestütze 3, Einarmiges Rudern 3, Goblet Squat 3, Bizeps-Curls 2, Trizeps über Kopf 2, Plank 2 |
-| B Kettlebell & Rücken | Swings 4, Kettlebell Schulterdrücken 3, Vorgebeugtes Rudern 3, Liegestütze 2, Superman 2, Dead Bug 2 |
-| C Brust, Arme & Rumpf | Bodendrücken 3, Renegade Row 3, Rumänisches Kreuzheben 3, Diamant-Liegestütze 2, Reverse Fly 2, Seitstütz 2 |
+| Brust und Rücken | Liegestütze, Rudern mit einer Hantel, Goblet Squat, Bizeps-Curls, Trizepsstrecken über Kopf, Unterarmstütz |
+| Schultern und Rückseite | Kettlebell Kreuzheben, Schulterdrücken, Rudern vorgebeugt, Enge Liegestütze, Superman, Seitstütz |
+| Ganzer Körper | Bodendrücken, Rudern mit Kettlebell, Ausfallschritte, Reverse Fly, Hammercurls, Dead Bug |
 
 ### Worauf sich das stützt
 
 - Die [ACSM-Empfehlung von 2026](https://acsm.org/resistance-training-guidelines-update-2026/) nennt etwa 10 Sätze pro Muskelgruppe und Woche für Muskelaufbau und jede große Muskelgruppe mindestens zweimal pro Woche. Training bis zum Versagen bringt demnach im Schnitt keinen verlässlichen Vorteil. Gelesen wurde die Zusammenfassung, nicht die ganze Arbeit.
 - Snacks: In einer [Kniebeugen-Studie](https://www.sciencealert.com/squat-snacking-can-build-similar-strength-to-one-big-training-session-study-finds) brachten über den Tag verteilte Sätze ähnlich viel Kraft wie dieselbe Menge am Stück. Eine [Übersicht von 2024](https://link.springer.com/article/10.1007/s40279-024-02009-0) nennt das vielversprechend, aber noch dünn belegt. Zum Muskelwachstum selbst fand sich kein direkter Vergleich.
 - Daraus folgt: Entscheidend ist die Wochenmenge. Uhrzeiten werden trotzdem gespeichert, weil sie zeigen, ob Sätze als Training oder als Snack zustande kamen.
-- Die Zuordnung von Übungen zu Muskeln, der Faktor ein halb und die Zielwerte 8 und 10 sind praktische Setzungen, keine Messwerte.
+- Die Zuordnung von Übungen zu Muskeln, die Anteile (1, 0,5 und 0,25), die Zielwerte und die Anrechnung von Laufen auf die Beine sind praktische Setzungen, keine Messwerte.
+
+- Tempo, Trainingslast, Bänder und Liegestütz-Varianten: Die Quellen stehen bei den Lektionen in `js/guide.js`. Gelesen wurden Zusammenfassungen, nicht die ganzen Arbeiten.
 
 ## Produkt
+
+- **Muskelfigur:** blass heißt kein Training, rot heißt Wochenziel erreicht. Sie zeigt den Trainingsumfang, nicht das Wachstum. Im Verlauf lässt sie sich für jeden Zeitraum ansehen, dann als Schnitt pro Woche.
+- **Kennzahlen im Coach:** Konsistenz (Trainings gegen Ziel), Fortschritt (Anteil der Übungen mit Steigerung), Balance (Versorgung aller Muskeln), je über vier Wochen.
+- **Der Coach arbeitet auch ohne KI.** Mit API-Schlüssel beurteilt Claude nach dem Training Leistung und Konsistenz und schlägt die nächste Einheit vor. Gewichte sind dabei auf das Anderthalbfache des bisherigen Höchstwerts begrenzt.
 
 - **Die App rechnet und zeichnet, Claude deutet.** Diagramme und Steigerungen entstehen auf dem Gerät, kostenlos und offline. Claude bekommt nur Summen und Bestwerte, schreibt die Einschätzung und wählt dazu passende Diagramme aus.
 - **Claude trägt nichts ungefragt ein.** Erkannte Sätze und Planvorschläge werden erst nach Bestätigung übernommen.

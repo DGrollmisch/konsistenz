@@ -14,12 +14,17 @@ import org.json.JSONObject;
 
 /** Gemeinsamer Speicher von Widget und App. Einträge bleiben in "pending", bis die App sie bestätigt hat. */
 final class Data {
-    private static final String DEFAULTS = "{\"exercises\":["
-        + "{\"id\":\"pushup\",\"name\":\"Liegestütze\",\"emoji\":\"💥\",\"metric\":\"reps\",\"load\":null,\"group\":\"brust\",\"value\":10,\"kg\":0,\"weights\":[]},"
-        + "{\"id\":\"db_curl\",\"name\":\"Bizeps-Curls\",\"emoji\":\"💪\",\"metric\":\"reps\",\"load\":\"dumbbell\",\"group\":\"arme\",\"value\":10,\"kg\":8,\"weights\":[]},"
-        + "{\"id\":\"db_row\",\"name\":\"Einarmiges Rudern\",\"emoji\":\"🚣\",\"metric\":\"reps\",\"load\":\"dumbbell\",\"group\":\"ruecken\",\"value\":8,\"kg\":8,\"weights\":[]},"
-        + "{\"id\":\"kb_swing\",\"name\":\"Kettlebell Swings\",\"emoji\":\"🔔\",\"metric\":\"reps\",\"load\":\"kettlebell\",\"group\":\"beine\",\"value\":12,\"kg\":12,\"weights\":[]},"
-        + "{\"id\":\"plank\",\"name\":\"Plank\",\"emoji\":\"🪵\",\"metric\":\"secs\",\"load\":null,\"group\":\"bauch\",\"value\":30,\"kg\":0,\"weights\":[]}]}";
+    private static final String DEFAULTS = "{\"load\":{},\"target\":{},\"exercises\":["
+        + ex("pushup", "Liegestütze", "reps", null, 8, 0, "{\"brust\":1,\"trizeps\":0.5,\"schulter_v\":0.5}") + ","
+        + ex("db_row", "Rudern mit einer Hantel", "reps", "dumbbell", 8, 4, "{\"ruecken_o\":1,\"bizeps\":0.5}") + ","
+        + ex("db_curl", "Bizeps-Curls", "reps", "dumbbell", 8, 4, "{\"bizeps\":1,\"unterarme\":0.5}") + ","
+        + ex("kb_goblet", "Goblet Squat", "reps", "kettlebell", 8, 8, "{\"quadrizeps\":1,\"gesaess\":0.5}") + ","
+        + ex("plank", "Unterarmstütz", "secs", null, 30, 0, "{\"bauch\":1}") + "]}";
+
+    private static String ex(String id, String name, String metric, String load, int value, int kg, String m) {
+        return "{\"id\":\"" + id + "\",\"name\":\"" + name + "\",\"metric\":\"" + metric + "\",\"load\":" + (load == null ? "null" : "\"" + load + "\"")
+            + ",\"value\":" + value + ",\"lo\":" + value + ",\"kg\":" + kg + ",\"weights\":[],\"m\":" + m + "}";
+    }
 
     private final SharedPreferences p;
 
@@ -101,7 +106,7 @@ final class Data {
             JSONArray list = pending();
             list.put(new JSONObject().put("id", UUID.randomUUID().toString()).put("ts", System.currentTimeMillis())
                 .put("ex", e.getString("id")).put("value", e.getInt("value")).put("kg", e.isNull("load") ? 0 : e.optDouble("kg", 0))
-                .put("group", e.optString("group")).put("date", today()));
+                .put("m", e.optJSONObject("m")).put("credit", Math.min(1, e.getInt("value") / Math.max(1.0, e.optDouble("lo", 8)))));
             p.edit().putString("pending", list.toString()).commit();
         }
     }
@@ -130,14 +135,20 @@ final class Data {
         }
     }
 
-    /** Muskelgruppen der heutigen Sätze: aus der App plus noch nicht abgeholte. */
-    java.util.List<String> plates() {
-        java.util.List<String> out = new java.util.ArrayList<>();
-        JSONObject c = config();
-        JSONArray a = c.optJSONArray("plates");
-        if (a != null && today().equals(c.optString("today"))) for (int i = 0; i < a.length(); i++) out.add(a.optString(i));
+    /** Farbe je Muskel: 0 blass, 1 Wochenziel erreicht. Noch nicht abgeholte Sätze zählen schon mit. */
+    java.util.Map<String, Float> heat() {
+        JSONObject c = config(), load = c.optJSONObject("load"), target = c.optJSONObject("target");
+        java.util.Map<String, Double> sum = new java.util.HashMap<>();
+        // Stände aus der App gelten sieben Tage, danach wären sie überholt
+        if (load != null && c.optLong("at", 0) > System.currentTimeMillis() - 7 * 864e5)
+            for (java.util.Iterator<String> i = load.keys(); i.hasNext(); ) { String k = i.next(); sum.put(k, load.optDouble(k, 0)); }
         JSONArray l = pending();
-        for (int i = 0; i < l.length(); i++) if (today().equals(l.optJSONObject(i).optString("date"))) out.add(l.optJSONObject(i).optString("group"));
+        for (int n = 0; n < l.length(); n++) {
+            JSONObject s = l.optJSONObject(n), m = s.optJSONObject("m");
+            if (m != null) for (java.util.Iterator<String> i = m.keys(); i.hasNext(); ) { String k = i.next(); sum.merge(k, m.optDouble(k, 0) * s.optDouble("credit", 1), Double::sum); }
+        }
+        java.util.Map<String, Float> out = new java.util.HashMap<>();
+        for (java.util.Map.Entry<String, Double> e : sum.entrySet()) out.put(e.getKey(), (float) Math.min(1, e.getValue() / (target == null ? 8 : target.optDouble(e.getKey(), 8))));
         return out;
     }
 

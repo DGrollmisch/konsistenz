@@ -2,15 +2,16 @@
 import { useState, useEffect } from '../vendor/preact.js';
 import { STORES, empty, migrateV2, parseBackup } from './migrate.js';
 import { DEFAULT_PLAN } from './plan.js';
-import { byId, mainGroup } from './catalog.js';
-import { dateKey } from './dates.js';
-import { valueOf } from './stats.js';
+import { byId, MUSCLES } from './catalog.js';
+import { dateKey, addDays } from './dates.js';
+import { valueOf, muscleLoad } from './stats.js';
 import * as native from './native.js';
 
 const OLD_KEY = 'konsistenz_v2';
 export const DEFAULT_SETTINGS = {
   goal: 3,
-  favs: ['pushup', 'db_curl', 'db_row', 'kb_swing', 'kb_goblet', 'superman', 'plank', 'db_floorpress'],
+  favs: ['pushup', 'db_row', 'db_curl', 'kb_goblet', 'superman', 'plank', 'kb_swing', 'pushup_close'],
+  equipment: ['dumbbell', 'kettlebell'],
   weights: { dumbbell: [], kettlebell: [] },
   rest: 75,
   model: 'claude-opus-5-6',
@@ -58,11 +59,11 @@ export const load = async () => {
     });
   }
   const lists = await Promise.all(STORES.map(readAll));
-  const [custom, plan, settings, activeRun, session] = await Promise.all(['custom', 'plan', 'settings', 'activeRun', 'session'].map(readKv));
+  const [custom, plan, settings, activeRun, session, nextUp] = await Promise.all(['custom', 'plan', 'settings', 'activeRun', 'session', 'nextUp'].map(readKv));
   state = {
     ...Object.fromEntries(STORES.map((s, i) => [s, lists[i]])),
     custom: custom || [], plan: plan || DEFAULT_PLAN, settings: { ...DEFAULT_SETTINGS, ...settings },
-    activeRun: activeRun || null, session: session || null,
+    activeRun: activeRun || null, session: session || null, nextUp: nextUp || null,
   };
   navigator.storage?.persist?.().catch(() => {});
   await drainWidget();
@@ -128,6 +129,8 @@ export const drainWidget = async () => {
 };
 
 export const lastSet = (exId) => state.sets.reduce((m, s) => (s.ex === exId && (!m || s.ts > m.ts) ? s : m), null);
+// Startwert, solange keine eigenen Gewichte hinterlegt sind: bewusst leicht
+export const startKg = (ex) => (ex.load === 'kettlebell' ? 8 : ex.load ? 4 : 0);
 export const weightsFor = (ex) => (ex?.load ? state.settings.weights[ex.load] || [] : []);
 
 let timer;
@@ -138,14 +141,16 @@ function schedulePublish() {
     const map = exercises();
     const today = dateKey();
     native.publish({
+      at: Date.now(),
       today,
-      // Muskelgruppe je Satz von heute, daraus zeichnet das Widget die Hantel
-      plates: state.sets.filter((s) => s.date === today).sort((a, b) => a.ts - b.ts).map((s) => mainGroup(map.get(s.ex))),
+      count: state.sets.filter((s) => s.date === today).length,
+      // Wochensätze und Ziele je Muskel, damit das Widget die Figur selbst weiterfärben kann
+      load: muscleLoad(state, map, addDays(today, -6), today), target: Object.fromEntries(Object.entries(MUSCLES).map(([k, m]) => [k, m.target])),
       exercises: state.settings.favs.filter((id) => map.has(id)).map((id) => {
         const ex = map.get(id), last = lastSet(id);
         return {
-          id, name: ex.name, emoji: ex.emoji, metric: ex.metric, load: ex.load, group: mainGroup(ex),
-          value: last ? valueOf(last) : ex.lo, kg: last?.kg ?? weightsFor(ex)[0] ?? (ex.load === 'kettlebell' ? 12 : ex.load ? 8 : 0),
+          id, name: ex.name, metric: ex.metric, load: ex.load, m: ex.m, lo: ex.lo,
+          value: last ? valueOf(last) : ex.lo, kg: last?.kg ?? weightsFor(ex)[0] ?? (startKg(ex)),
           weights: weightsFor(ex),
         };
       }),

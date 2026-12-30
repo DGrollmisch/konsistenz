@@ -65,7 +65,7 @@ public class MainActivity extends Activity {
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (!r.isForMainFrame()) return;
                 failed = true;
-                v.loadDataWithBaseURL(null, "<body style='background:#161a22;color:#f7f0e1;font:18px sans-serif;padding:40px 24px'>Beim ersten Start braucht Konsistenz einmal Internet. Danach geht alles offline.<br><br>Verbinde dich und öffne die App noch einmal.", "text/html", "utf-8", null);
+                v.loadDataWithBaseURL(null, "<body style='background:#151517;color:#f4f1ee;font:18px sans-serif;padding:40px 24px'>Beim ersten Start braucht Konsistenz einmal Internet. Danach geht alles offline.<br><br>Verbinde dich und öffne die App noch einmal.", "text/html", "utf-8", null);
             }
         });
         web.setWebChromeClient(new WebChromeClient() {

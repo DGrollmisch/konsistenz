@@ -1,5 +1,5 @@
 // Reine Auswertungsfunktionen, ohne Oberfläche und ohne Speicher.
-import { GROUPS } from './catalog.js';
+import { MUSCLES } from './catalog.js';
 import { dateKey, addDays, weekStart, daysBetween } from './dates.js';
 
 const sum = (a, f) => a.reduce((s, v) => s + f(v), 0);
@@ -11,7 +11,7 @@ export const inRange = (list, from, to) => list.filter((r) => r.date >= from && 
 export const credit = (s, ex) => (ex ? Math.min(1, valueOf(s) / ex.lo) : 0);
 
 export const volumeByGroup = (sets, exMap) => {
-  const out = Object.fromEntries(Object.keys(GROUPS).map((g) => [g, 0]));
+  const out = Object.fromEntries(Object.keys(MUSCLES).map((g) => [g, 0]));
   sets.forEach((s) => {
     const ex = exMap.get(s.ex);
     const c = credit(s, ex);
@@ -35,6 +35,41 @@ export const blocks = (sets, gapMin = 20) => {
   sorted.filter((s) => s.session).sort((a, b) => (a.session < b.session ? -1 : a.session > b.session ? 1 : a.ts - b.ts)).forEach(add);
   sorted.filter((s) => !s.session).forEach(add);
   return out.map((b) => ({ ...b, kind: b.session || b.sets.length >= 6 ? 'training' : 'snack' })).sort((a, b) => a.start - b.start);
+};
+
+// Laufen zählt als leichte Beinarbeit: ein Satz je 2 km für Waden und Oberschenkel, je 4 km fürs Gesäß. Grobe Setzung.
+export const runVolume = (runs) => {
+  const km = sum(runs, (r) => r.distance) / 1000;
+  return { waden: km / 2, quadrizeps: km / 4, beinbeuger: km / 4, gesaess: km / 4 };
+};
+
+// Sätze pro Muskel und Woche im Zeitraum, Laufen eingerechnet. Kürzere Zeiträume als eine Woche zählen als ganze.
+export const muscleLoad = (state, exMap, from, to) => {
+  const weeks = Math.max(1, (daysBetween(from, to) + 1) / 7);
+  const v = volumeByGroup(inRange(state.sets, from, to), exMap), r = runVolume(inRange(state.runs, from, to));
+  return Object.fromEntries(Object.entries(v).map(([k, n]) => [k, (n + (r[k] || 0)) / weeks]));
+};
+// 0 = blass, 1 = Wochenziel erreicht
+export const heatOf = (load) => Object.fromEntries(Object.entries(load).map(([k, n]) => [k, Math.min(1, n / MUSCLES[k].target)]));
+
+// Vier Kennzahlen, je 0 bis 100. Ohne genug Daten null.
+export const scores = (state, exMap, today = dateKey()) => {
+  const first = [...activeDays(state)].sort()[0];
+  if (!first) return { konsistenz: null, fortschritt: null, balance: null };
+  const from = first > addDays(today, -27) ? first : addDays(today, -27);
+  const days = daysBetween(from, today) + 1;
+  const sets = inRange(state.sets, from, today);
+  const trained = new Set(blocks(sets).filter((b) => b.kind === 'training').map((b) => b.date)).size;
+  const goal = Math.max(1, (state.settings.goal * days) / 7);
+  const g = gains(sets, exMap);
+  const heat = Object.values(heatOf(muscleLoad(state, exMap, from, today)));
+  return {
+    konsistenz: days < 7 ? null : Math.round(Math.min(1, trained / goal) * 100),
+    // Anteil der Übungen, die im Zeitraum besser geworden sind
+    fortschritt: g.length ? Math.round((g.filter((x) => x.pct > 1).length / g.length) * 100) : null,
+    balance: days < 7 ? null : Math.round((sum(heat, (h) => h) / heat.length) * 100),
+    trained, goal: Math.round(goal), from,
+  };
 };
 
 export const activeDays = (state) => {
@@ -155,6 +190,7 @@ export const aiSummary = (state, exMap, from, to) => {
       return { id, name: exMap.get(id).name, kennzahl: `${s.label} (${s.unit})`, verlauf: s.points.filter((_, i) => i % step === 0 || i === s.points.length - 1).map((p) => [p.date, r1(p.score), p.sets]) };
     }),
     steigerungen: gains(sets, exMap).map((g) => ({ uebung: g.name, prozent: r1(g.pct), trainingstage: g.days })),
+    rueckmeldungen: sets.filter((s) => s.feel).slice(-40).map((s) => [s.date, exMap.get(s.ex)?.name, s.feel]),
     laeufe: inRange(state.runs, from, to).slice(-40).map((r) => ({ datum: r.date, km: r1(r.distance / 1000), minuten: r1(r.duration / 60) })),
     befinden: state.checkins.filter((c) => c.id >= weekStart(from) && c.id <= to).map((c) => ({ woche: c.id, gewicht: c.weight || null, energie: c.energy, schlaf: c.sleep, motivation: c.motivation })),
   };

@@ -1,67 +1,104 @@
 // Übungskatalog. Jede Variante ist eine eigene Übung, damit Verläufe vergleichbar bleiben.
-// metric: 'reps' | 'secs'   load: null | 'dumbbell' | 'kettlebell'
-// m: Muskelgruppen mit Anteil pro Satz (1 = direkt, 0.5 = mitbeteiligt)
-// Reihenfolge und Farben sind auf Unterscheidbarkeit geprüft (auch bei Farbfehlsichtigkeit)
-export const GROUPS = {
-  brust: { name: 'Brust', color: '#e5484d', target: 10 },
-  ruecken: { name: 'Rücken', color: '#3987e5', target: 10 },
-  beine: { name: 'Beine & Hüfte', color: '#c98500', target: 8 },
-  arme: { name: 'Arme', color: '#8f6be8', target: 10 },
-  schulter: { name: 'Schultern', color: '#e0672a', target: 8 },
-  bauch: { name: 'Bauch', color: '#199e70', target: 8 },
+// m: Muskeln mit Anteil pro Satz (1 = Hauptarbeit, 0.5 = hilft mit, 0.25 = hält stabil)
+// eq: Gerät   load: 'dumbbell' | 'kettlebell', wenn ein Gewicht notiert wird   up/down: schwerere/leichtere Variante
+// target: Ziel-Sätze pro Woche. Praktische Setzung rund um die etwa 10 Sätze aus der ACSM-Empfehlung.
+export const MUSCLES = {
+  brust: { name: 'Brust', target: 10, view: 'front' },
+  schulter_v: { name: 'Vordere Schulter', target: 8, view: 'front' },
+  schulter_h: { name: 'Hintere Schulter', target: 6, view: 'back' },
+  trizeps: { name: 'Trizeps', target: 8, view: 'back' },
+  bizeps: { name: 'Bizeps', target: 8, view: 'front' },
+  unterarme: { name: 'Unterarme', target: 4, view: 'front' },
+  trapez: { name: 'Nacken und Trapez', target: 6, view: 'back' },
+  ruecken_o: { name: 'Oberer Rücken und Lat', target: 10, view: 'back' },
+  ruecken_u: { name: 'Unterer Rücken', target: 6, view: 'back' },
+  bauch: { name: 'Gerader Bauch', target: 8, view: 'front' },
+  bauch_s: { name: 'Seitlicher Bauch', target: 6, view: 'front' },
+  gesaess: { name: 'Gesäß', target: 8, view: 'back' },
+  quadrizeps: { name: 'Vorderer Oberschenkel', target: 8, view: 'front' },
+  beinbeuger: { name: 'Hinterer Oberschenkel', target: 8, view: 'back' },
+  waden: { name: 'Waden', target: 6, view: 'back' },
 };
 
-const x = (id, name, emoji, fam, load, m, lo, hi, extra = {}) =>
-  ({ id, name, emoji, fam, load, m, lo, hi, metric: 'reps', side: false, ...extra });
+export const EQUIPMENT = { dumbbell: 'Hanteln', kettlebell: 'Kettlebell', band: 'Bänder', bar: 'Klimmzugstange' };
+
+const x = (id, name, fam, eq, m, lo, hi, extra = {}) =>
+  ({ id, name, fam, eq, load: eq === 'dumbbell' || eq === 'kettlebell' ? eq : null, m, lo, hi, metric: 'reps', side: false, ...extra });
 const T = { metric: 'secs' };
 const S = { side: true };
+const P = 'Liegestütze', H = 'Hanteln', K = 'Kettlebell', R = 'Rücken ohne Gerät', B = 'Bauch und Rumpf', L = 'Beine ohne Gerät', G = 'Bänder';
+export const FAMILIES = [P, H, K, R, B, L, G, 'Eigene'];
 
 export const CATALOG = [
-  // Liegestütze
-  x('pushup', 'Liegestütze', '💥', 'Liegestütze', null, { brust: 1, arme: 0.5, schulter: 0.5 }, 8, 20, { tip: 'Körper bleibt ein Brett, Brust bis knapp über den Boden.' }),
-  x('pushup_knee', 'Liegestütze auf Knien', '🌱', 'Liegestütze', null, { brust: 1, arme: 0.5 }, 8, 20, { tip: 'Hüfte gestreckt lassen.' }),
-  x('pushup_incline', 'Liegestütze erhöht', '🪜', 'Liegestütze', null, { brust: 1, arme: 0.5 }, 8, 20, { tip: 'Hände auf Bank oder Tisch. Leichter als am Boden.' }),
-  x('pushup_wide', 'Liegestütze breit', '🦅', 'Liegestütze', null, { brust: 1, schulter: 0.5 }, 8, 20),
-  x('pushup_diamond', 'Diamant-Liegestütze', '💎', 'Liegestütze', null, { arme: 1, brust: 0.5 }, 6, 15, { tip: 'Hände eng unter der Brust, Ellbogen nah am Körper.' }),
-  x('pushup_decline', 'Liegestütze Füße hoch', '🚀', 'Liegestütze', null, { brust: 1, schulter: 0.5, arme: 0.5 }, 6, 15),
-  x('pike', 'Pike-Liegestütze', '⛰️', 'Liegestütze', null, { schulter: 1, arme: 0.5 }, 6, 12, { tip: 'Hüfte hoch, Kopf Richtung Boden.' }),
-  // Hanteln
-  x('db_floorpress', 'Bodendrücken', '🏋️', 'Hanteln', 'dumbbell', { brust: 1, arme: 0.5 }, 8, 12, { tip: 'Rückenlage, Oberarme kurz ablegen, dann drücken.' }),
-  x('db_row', 'Einarmiges Rudern', '🚣', 'Hanteln', 'dumbbell', { ruecken: 1, arme: 0.5 }, 8, 12, { ...S, tip: 'Aufstützen, Ellbogen Richtung Hüfte ziehen.' }),
-  x('db_bentrow', 'Vorgebeugtes Rudern', '🛶', 'Hanteln', 'dumbbell', { ruecken: 1, arme: 0.5 }, 8, 12, { tip: 'Rücken gerade, Hüfte weit nach hinten.' }),
-  x('db_renegade', 'Renegade Row', '🥷', 'Hanteln', 'dumbbell', { ruecken: 1, bauch: 0.5 }, 6, 10, { ...S, tip: 'Hüfte bleibt parallel zum Boden.' }),
-  x('db_reversefly', 'Reverse Fly', '🪽', 'Hanteln', 'dumbbell', { schulter: 1, ruecken: 0.5 }, 10, 15, { tip: 'Leicht anfangen, Schulterblätter zusammenführen.' }),
-  x('db_press', 'Schulterdrücken Hantel', '🙌', 'Hanteln', 'dumbbell', { schulter: 1, arme: 0.5 }, 8, 12),
-  x('db_lateral', 'Seitheben', '✈️', 'Hanteln', 'dumbbell', { schulter: 1 }, 10, 15),
-  x('db_curl', 'Bizeps-Curls', '💪', 'Hanteln', 'dumbbell', { arme: 1 }, 8, 15),
-  x('db_hammer', 'Hammercurls', '🔨', 'Hanteln', 'dumbbell', { arme: 1 }, 8, 15),
-  x('db_triceps', 'Trizeps über Kopf', '🎯', 'Hanteln', 'dumbbell', { arme: 1 }, 8, 15),
-  x('db_kickback', 'Trizeps-Kickback', '🦵', 'Hanteln', 'dumbbell', { arme: 1 }, 10, 15),
-  x('db_rdl', 'Rumänisches Kreuzheben', '🏗️', 'Hanteln', 'dumbbell', { beine: 1, ruecken: 0.5 }, 8, 12, { tip: 'Hüfte zurück, Knie leicht gebeugt, Rücken lang.' }),
-  x('db_lunge', 'Ausfallschritte', '🚶', 'Hanteln', 'dumbbell', { beine: 1 }, 8, 12, S),
-  // Kettlebell
-  x('kb_swing', 'Kettlebell Swings', '🔔', 'Kettlebell', 'kettlebell', { beine: 1, ruecken: 0.5 }, 12, 20, { tip: 'Kraft kommt aus der Hüfte, Arme führen nur.' }),
-  x('kb_goblet', 'Goblet Squat', '🏆', 'Kettlebell', 'kettlebell', { beine: 1, bauch: 0.5 }, 8, 15),
-  x('kb_deadlift', 'Kettlebell Kreuzheben', '⚓', 'Kettlebell', 'kettlebell', { beine: 1, ruecken: 0.5 }, 8, 15),
-  x('kb_row', 'Kettlebell Rudern', '🚤', 'Kettlebell', 'kettlebell', { ruecken: 1, arme: 0.5 }, 8, 12, S),
-  x('kb_press', 'Kettlebell Schulterdrücken', '🗽', 'Kettlebell', 'kettlebell', { schulter: 1, arme: 0.5 }, 5, 10, S),
-  x('kb_cleanpress', 'Clean & Press', '⚡', 'Kettlebell', 'kettlebell', { schulter: 1, beine: 0.5, arme: 0.5 }, 5, 8, S),
-  x('kb_snatch', 'Kettlebell Snatch', '🌪️', 'Kettlebell', 'kettlebell', { schulter: 0.5, beine: 1, ruecken: 0.5 }, 5, 10, S),
-  x('kb_carry', "Farmer's Carry", '🧳', 'Kettlebell', 'kettlebell', { ruecken: 0.5, bauch: 1, arme: 0.5 }, 30, 60, T),
-  x('kb_sldl', 'Einbeiniges Kreuzheben', '🦩', 'Kettlebell', 'kettlebell', { beine: 1, ruecken: 0.5 }, 6, 10, S),
-  x('kb_twist', 'Russian Twist', '🌀', 'Kettlebell', 'kettlebell', { bauch: 1 }, 12, 24),
-  // Rücken ohne Gerät
-  x('superman', 'Superman', '🦸', 'Rücken & Bauch', null, { ruecken: 1 }, 8, 15, { tip: 'Oben zwei Sekunden halten, Blick zum Boden.' }),
-  x('birddog', 'Bird Dog', '🐕', 'Rücken & Bauch', null, { ruecken: 0.5, bauch: 0.5 }, 8, 12, S),
-  x('pullup', 'Klimmzüge', '🧗', 'Rücken & Bauch', null, { ruecken: 1, arme: 0.5 }, 3, 10),
-  x('plank', 'Plank', '🪵', 'Rücken & Bauch', null, { bauch: 1 }, 30, 60, T),
-  x('sideplank', 'Seitstütz', '📐', 'Rücken & Bauch', null, { bauch: 1 }, 20, 45, { ...T, ...S }),
-  x('hollow', 'Hollow Hold', '🍌', 'Rücken & Bauch', null, { bauch: 1 }, 20, 45, T),
-  x('deadbug', 'Dead Bug', '🪲', 'Rücken & Bauch', null, { bauch: 1 }, 8, 12, { ...S, tip: 'Unterer Rücken bleibt am Boden.' }),
-  x('dip', 'Dips', '🪑', 'Rücken & Bauch', null, { arme: 1, brust: 0.5 }, 6, 15),
+  x('pushup_incline', 'Liegestütze erhöht', P, null, { brust: 1, trizeps: 0.5, schulter_v: 0.5, bauch: 0.25 }, 8, 20, { up: 'pushup' }),
+  x('pushup_knee', 'Liegestütze auf Knien', P, null, { brust: 1, trizeps: 0.5, schulter_v: 0.5 }, 8, 20, { up: 'pushup' }),
+  x('pushup', 'Liegestütze', P, null, { brust: 1, trizeps: 0.5, schulter_v: 0.5, bauch: 0.25 }, 8, 20, { down: 'pushup_incline', up: 'pushup_decline' }),
+  x('pushup_wide', 'Breite Liegestütze', P, null, { brust: 1, schulter_v: 0.5, trizeps: 0.25, bauch: 0.25 }, 8, 20, { down: 'pushup_incline', up: 'pushup_decline' }),
+  x('pushup_close', 'Enge Liegestütze', P, null, { trizeps: 1, brust: 1, schulter_v: 0.5, bauch: 0.25 }, 6, 15, { down: 'pushup_knee', up: 'pushup_diamond' }),
+  x('pushup_diamond', 'Diamant-Liegestütze', P, null, { trizeps: 1, brust: 0.5, schulter_v: 0.5, bauch: 0.25 }, 6, 15, { down: 'pushup_close' }),
+  x('pushup_decline', 'Liegestütze, Füße erhöht', P, null, { brust: 1, schulter_v: 1, trizeps: 0.5, bauch: 0.25 }, 6, 15, { down: 'pushup' }),
+  x('pushup_explosive', 'Explosive Liegestütze', P, null, { brust: 1, trizeps: 0.5, schulter_v: 0.5 }, 4, 8, { down: 'pushup' }),
+  x('pike', 'Pike-Liegestütze', P, null, { schulter_v: 1, trizeps: 0.5, trapez: 0.25 }, 6, 12, { down: 'pushup' }),
+  x('dip', 'Dips am Stuhl', P, null, { trizeps: 1, brust: 0.5, schulter_v: 0.5 }, 6, 15, { down: 'pushup_close' }),
+
+  x('db_row', 'Rudern mit einer Hantel', H, 'dumbbell', { ruecken_o: 1, bizeps: 0.5, schulter_h: 0.5, trapez: 0.25 }, 8, 12, S),
+  x('db_bentrow', 'Rudern vorgebeugt mit zwei Hanteln', H, 'dumbbell', { ruecken_o: 1, bizeps: 0.5, schulter_h: 0.5, trapez: 0.5, ruecken_u: 0.5 }, 8, 12, { down: 'db_row' }),
+  x('db_reversefly', 'Reverse Fly', H, 'dumbbell', { schulter_h: 1, ruecken_o: 0.5, trapez: 0.5 }, 10, 15),
+  x('db_floorpress', 'Bodendrücken', H, 'dumbbell', { brust: 1, trizeps: 0.5, schulter_v: 0.5 }, 8, 12),
+  x('db_press', 'Schulterdrücken', H, 'dumbbell', { schulter_v: 1, trizeps: 0.5, trapez: 0.25 }, 8, 12),
+  x('db_lateral', 'Seitheben', H, 'dumbbell', { schulter_v: 1, trapez: 0.25 }, 10, 15),
+  x('db_curl', 'Bizeps-Curls', H, 'dumbbell', { bizeps: 1, unterarme: 0.5 }, 8, 15),
+  x('db_hammer', 'Hammercurls', H, 'dumbbell', { bizeps: 1, unterarme: 1 }, 8, 15),
+  x('db_concentration', 'Konzentrationscurls', H, 'dumbbell', { bizeps: 1, unterarme: 0.25 }, 8, 15, S),
+  x('db_triceps', 'Trizepsstrecken über Kopf', H, 'dumbbell', { trizeps: 1 }, 8, 15),
+  x('db_kickback', 'Trizeps-Kickback', H, 'dumbbell', { trizeps: 1 }, 10, 15),
+  x('db_rdl', 'Rumänisches Kreuzheben', H, 'dumbbell', { beinbeuger: 1, gesaess: 1, ruecken_u: 0.5, unterarme: 0.25 }, 8, 12),
+  x('db_lunge', 'Ausfallschritte', H, 'dumbbell', { quadrizeps: 1, gesaess: 0.5, beinbeuger: 0.5 }, 8, 12, { ...S, down: 'squat', up: 'db_split' }),
+  x('db_split', 'Bulgarische Kniebeuge', H, 'dumbbell', { quadrizeps: 1, gesaess: 1, beinbeuger: 0.25 }, 6, 12, { ...S, down: 'db_lunge' }),
+  x('db_shrug', 'Schulterheben', H, 'dumbbell', { trapez: 1, unterarme: 0.5 }, 10, 15),
+  x('db_renegade', 'Rudern im Liegestütz', H, 'dumbbell', { ruecken_o: 1, bauch_s: 0.5, bauch: 0.5, bizeps: 0.5 }, 6, 10, { ...S, down: 'db_row' }),
+
+  x('kb_swing', 'Kettlebell Swings', K, 'kettlebell', { gesaess: 1, beinbeuger: 1, ruecken_u: 0.5, unterarme: 0.25 }, 12, 20),
+  x('kb_goblet', 'Goblet Squat', K, 'kettlebell', { quadrizeps: 1, gesaess: 0.5, bauch: 0.25 }, 8, 15, { down: 'squat', up: 'db_split' }),
+  x('kb_deadlift', 'Kettlebell Kreuzheben', K, 'kettlebell', { beinbeuger: 1, gesaess: 1, ruecken_u: 0.5 }, 8, 15, { up: 'kb_sldl' }),
+  x('kb_row', 'Rudern mit Kettlebell', K, 'kettlebell', { ruecken_o: 1, bizeps: 0.5, schulter_h: 0.5, trapez: 0.25 }, 8, 12, S),
+  x('kb_press', 'Kettlebell Schulterdrücken', K, 'kettlebell', { schulter_v: 1, trizeps: 0.5, bauch_s: 0.25 }, 5, 10, S),
+  x('kb_cleanpress', 'Clean & Press', K, 'kettlebell', { schulter_v: 1, gesaess: 0.5, beinbeuger: 0.5, trizeps: 0.5 }, 5, 8, { ...S, down: 'kb_press' }),
+  x('kb_snatch', 'Kettlebell Snatch', K, 'kettlebell', { gesaess: 1, beinbeuger: 0.5, schulter_v: 0.5, trapez: 0.5 }, 5, 10, { ...S, down: 'kb_swing' }),
+  x('kb_carry', 'Schweres Tragen', K, 'kettlebell', { unterarme: 1, trapez: 1, bauch_s: 0.5 }, 30, 60, T),
+  x('kb_sldl', 'Einbeiniges Kreuzheben', K, 'kettlebell', { beinbeuger: 1, gesaess: 1, ruecken_u: 0.25 }, 6, 10, { ...S, down: 'kb_deadlift' }),
+  x('kb_twist', 'Russian Twist', K, 'kettlebell', { bauch_s: 1, bauch: 0.5 }, 12, 24),
+
+  x('superman', 'Superman', R, null, { ruecken_u: 1, gesaess: 0.5, ruecken_o: 0.25 }, 8, 15, { up: 'ytw' }),
+  x('ytw', 'Y-Heben in Bauchlage', R, null, { trapez: 1, schulter_h: 1, ruecken_o: 0.5, ruecken_u: 0.25 }, 8, 15, { down: 'superman' }),
+  x('snowangel', 'Schneeengel in Bauchlage', R, null, { ruecken_o: 0.5, schulter_h: 1, trapez: 0.5, ruecken_u: 0.5 }, 8, 15, { down: 'superman' }),
+  x('birddog', 'Bird Dog', R, null, { ruecken_u: 0.5, gesaess: 0.5, bauch: 0.5 }, 8, 12, S),
+  x('pullup', 'Klimmzüge', R, 'bar', { ruecken_o: 1, bizeps: 0.5, unterarme: 0.5, schulter_h: 0.25 }, 3, 10),
+
+  x('plank', 'Unterarmstütz', B, null, { bauch: 1, bauch_s: 0.25 }, 30, 60, { ...T, up: 'hollow' }),
+  x('sideplank', 'Seitstütz', B, null, { bauch_s: 1, gesaess: 0.25 }, 20, 45, { ...T, ...S }),
+  x('hollow', 'Hollow Hold', B, null, { bauch: 1 }, 20, 45, { ...T, down: 'plank' }),
+  x('deadbug', 'Dead Bug', B, null, { bauch: 1, bauch_s: 0.25 }, 8, 12, { ...S, up: 'hollow' }),
+  x('crunch', 'Crunches', B, null, { bauch: 1 }, 12, 25, { up: 'hollow' }),
+
+  x('squat', 'Kniebeugen', L, null, { quadrizeps: 1, gesaess: 0.5 }, 12, 25, { up: 'kb_goblet' }),
+  x('bridge', 'Beckenheben', L, null, { gesaess: 1, beinbeuger: 0.5 }, 12, 20, { up: 'bridge_single' }),
+  x('bridge_single', 'Beckenheben einbeinig', L, null, { gesaess: 1, beinbeuger: 0.5, bauch_s: 0.25 }, 8, 15, { ...S, down: 'bridge' }),
+  x('calf', 'Wadenheben', L, null, { waden: 1 }, 12, 25),
+
+  x('band_row', 'Rudern mit Band', G, 'band', { ruecken_o: 1, bizeps: 0.5, schulter_h: 0.5 }, 10, 20),
+  x('band_pulldown', 'Latziehen mit Band', G, 'band', { ruecken_o: 1, bizeps: 0.5 }, 10, 20),
+  x('band_facepull', 'Face Pull mit Band', G, 'band', { schulter_h: 1, trapez: 0.5, ruecken_o: 0.5 }, 12, 20),
+  x('band_apart', 'Band auseinanderziehen', G, 'band', { schulter_h: 1, trapez: 0.5 }, 12, 25),
 ];
 
-export const FAMILIES = ['Liegestütze', 'Hanteln', 'Kettlebell', 'Rücken & Bauch', 'Eigene'];
+// Zeichnungen in img/ex: Start- und Endposition. Enge Liegestütze nutzen die normale Ansicht.
+const NO_IMG = new Set(['db_renegade', 'kb_cleanpress', 'kb_snatch']);
+const HOLD = new Set(['plank', 'sideplank', 'hollow', 'kb_carry']);
+export const images = (ex) => {
+  if (!ex || ex.fam === 'Eigene' || NO_IMG.has(ex.id)) return [];
+  return HOLD.has(ex.id) ? [`./img/ex/${ex.id}_b.svg`] : [`./img/ex/${ex.id}_a.svg`, `./img/ex/${ex.id}_b.svg`];
+};
 
 export const byId = (custom = []) => {
   const map = new Map(CATALOG.map((e) => [e.id, e]));
@@ -69,9 +106,9 @@ export const byId = (custom = []) => {
   return map;
 };
 
-// Farbe einer Übung = Farbe ihrer Hauptmuskelgruppe
-export const mainGroup = (ex) =>
-  Object.entries(ex?.m || {}).sort((a, b) => b[1] - a[1])[0]?.[0] || 'bauch';
+export const usable = (ex, equipment) => !ex.eq || equipment.includes(ex.eq);
+export const musclesOf = (ex) => Object.entries(ex?.m || {}).filter(([k]) => MUSCLES[k]).sort((a, b) => b[1] - a[1]);
+export const mainMuscle = (ex) => musclesOf(ex)[0]?.[0] || null;
 
 // Übungs-IDs der alten App (v2) -> neuer Katalog
 export const LEGACY_IDS = {

@@ -10,3 +10,4 @@ android/.idea/
 # Trainingsdaten gehören nicht ins öffentliche Repository
 konsistenz_*.json
 *.gpx
+dist/

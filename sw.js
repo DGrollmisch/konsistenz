@@ -1,47 +1,17 @@
-const CACHE_NAME = 'konsistenz-v3';
-const URLS_TO_CACHE = [
-  './',
-  './index.html',
-  './manifest.json',
-  './icon-192.png',
-  './icon-512.png',
-];
+// Alles liegt lokal im Cache, die App startet also ohne Netz. Bei jeder Änderung an den Dateien VERSION erhöhen.
+const VERSION = 'konsistenz-v4.0.0';
+const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './css/app.css', './vendor/preact.js', './vendor/fredoka.woff2',
+  ...['ai', 'app', 'catalog', 'dates', 'geo', 'migrate', 'native', 'plan', 'run', 'stats', 'store', 'ui', 'views-more', 'views-train'].map((f) => `./js/${f}.js`)];
 
-self.addEventListener('install', (event) => {
-  self.skipWaiting();
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      cache.addAll(URLS_TO_CACHE).catch(() => {})
-    )
-  );
+self.addEventListener('install', (e) => {
+  // Alle Dateien frisch und gemeinsam laden, damit nie zwei Versionen gemischt werden
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    Promise.all([
-      self.clients.claim(),
-      caches.keys().then((names) =>
-        Promise.all(names.filter(n => n !== CACHE_NAME).map(n => caches.delete(n)))
-      ),
-    ])
-  );
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((n) => Promise.all(n.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-
-self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const fetchPromise = fetch(event.request)
-        .then((response) => {
-          if (response && response.ok && response.type === 'basic') {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached || fetchPromise;
-    })
-  );
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  e.respondWith(caches.open(VERSION).then((c) => c.match(e.request, { ignoreSearch: true })).then((hit) => hit || fetch(e.request)));
 });

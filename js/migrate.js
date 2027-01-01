@@ -5,7 +5,7 @@ import { dateKey } from './dates.js';
 
 export const VERSION = 3;
 export const STORES = ['sets', 'sessions', 'runs', 'activities', 'checkins'];
-export const empty = () => ({ sets: [], sessions: [], runs: [], activities: [], checkins: [], custom: [], plan: null, profile: null, settings: null, nextUp: null, chat: [] });
+export const empty = () => ({ sets: [], sessions: [], runs: [], activities: [], checkins: [], custom: [], plan: null, profile: null, settings: null, nextUp: null, chat: [], notes: [], cues: {} });
 
 const isKey = (k) => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k);
 const numOf = (v) => {
@@ -123,6 +123,7 @@ const cleanSettings = (s) => {
   if (strs(s.equipment)) o.equipment = s.equipment;
   if (nums(s.weights?.dumbbell) && nums(s.weights?.kettlebell)) o.weights = { dumbbell: s.weights.dumbbell, kettlebell: s.weights.kettlebell };
   if (/^claude-[a-z0-9-]+$/.test(s.model || '')) o.model = s.model;
+  if (typeof s.autoReview === 'boolean') o.autoReview = s.autoReview;
   if (typeof s.waist === 'boolean') o.waist = s.waist;
   return Object.keys(o).length ? o : null;
 };
@@ -147,6 +148,8 @@ export const parseBackup = (text) => {
   out.settings = cleanSettings(data.settings);
   out.chat = (Array.isArray(data.chat) ? data.chat : []).filter((m) => m && ['user', 'assistant'].includes(m.role) && typeof m.text === 'string' && m.ts > 0)
     .map((m) => ({ ...m, sets: Array.isArray(m.sets) ? m.sets.filter((s) => s && ids.has(s.ex) && s.value > 0) : [], plan: okPlan(m.plan, ids) ? m.plan : null }));
+  out.notes = (Array.isArray(data.notes) ? data.notes : []).filter((n) => n && typeof n.id === 'string' && typeof n.ex === 'string' && typeof n.text === 'string' && isKey(n.date) && n.ts > 0);
+  out.cues = Object.fromEntries(Object.entries(data.cues && typeof data.cues === 'object' ? data.cues : {}).filter(([k, c]) => ids.has(k) && typeof c?.text === 'string' && c.ts > 0));
   const pr = data.profile;
   out.profile = pr && typeof pr === 'object' && !Array.isArray(pr) ? pr : null;
   return { data: out, skipped };
@@ -155,5 +158,5 @@ export const parseBackup = (text) => {
 // Alles außer dem API-Schlüssel, der liegt getrennt und bleibt auf dem Gerät
 export const makeBackup = (state) => JSON.stringify({
   app: 'konsistenz', version: VERSION, exportedAt: new Date().toISOString(),
-  data: { ...Object.fromEntries(STORES.map((k) => [k, state[k]])), custom: state.custom, plan: state.plan, profile: state.profile || null, settings: state.settings || null, nextUp: state.nextUp || null, chat: state.chat || [] },
+  data: { ...Object.fromEntries(STORES.map((k) => [k, state[k]])), custom: state.custom, plan: state.plan, profile: state.profile || null, settings: state.settings || null, nextUp: state.nextUp || null, chat: state.chat || [], notes: state.notes || [], cues: state.cues || {} },
 });

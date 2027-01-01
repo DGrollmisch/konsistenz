@@ -1,8 +1,9 @@
 // Der Blick des Trainers auf die letzten Wochen, ohne KI und ohne Oberfläche.
 // Alle Schwellen sind praktische Setzungen, begründet in docs/STRATEGIE.md.
-import { MUSCLES, musclesOf } from './catalog.js';
-import { blocks, volumeByGroup, series, gains, inRange, muscleLoad, activeDays } from './stats.js';
-import { nextWorkout, reasonText, FEEL } from './plan.js';
+import { MUSCLES, musclesOf, gearText, usable } from './catalog.js';
+import { blocks, volumeByGroup, series, gains, inRange, muscleLoad, activeDays, lastDaySets } from './stats.js';
+import { nextWorkout, nextTarget, prescribed, badForm, reasonText, FEEL } from './plan.js';
+import { GUIDE } from './guide.js';
 import { dateKey, addDays, daysBetween } from './dates.js';
 
 const REST_DAYS = 2; // ab so vielen Tagen gilt ein geforderter Muskel als erholt
@@ -62,6 +63,64 @@ export const easeIn = (target, ex, gapDays, weights = []) => {
   const lighter = target.kg ? [...weights].filter((w) => w < target.kg).sort((a, b) => b - a)[0] ?? (weights.length ? target.kg : Math.max(1, Math.floor(target.kg * (long ? 0.8 : 0.9)))) : null;
   return { value: long || target.kg ? Math.min(target.value, ex.lo) : Math.max(1, Math.round(target.value * 0.8)), kg: lighter, why: `Nach ${gapDays} Tagen Pause leichter einsteigen` };
 };
+
+// Vorgabe für eine Übung im Plan: erst die des Coachs, sonst aus der letzten Leistung
+export const targetOf = (state, ex, item, skipSession = null, today = dateKey()) => {
+  const sets = skipSession ? state.sets.filter((s) => s.session !== skipSession) : state.sets;
+  if (prescribed(item, sets)) return { value: item.value, kg: item.kg ?? null, why: item.why || 'Vom Coach geplant' };
+  const last = lastDaySets(sets, ex.id), weights = ex.load ? state.settings.weights[ex.load] || [] : [];
+  return easeIn(nextTarget(ex, last, weights, state.settings.equipment), ex, last.length ? daysBetween(last[0].date, today) : null, weights);
+};
+
+// Erinnerung fürs nächste Mal aus Rückmeldung und Notiz, ohne KI
+export const appCue = (ex, sets, note) => {
+  const g = GUIDE[ex.id], b = new Set(sets.flatMap((s) => s.because || [])), out = [];
+  if (b.has('schmerz')) out.push('Letztes Mal hat es wehgetan. Mach die Übung nur, wenn die ersten Wiederholungen schmerzfrei sind.');
+  if (b.has('unsauber') || sets.some((s) => s.feel === 'schwer' && s.because?.includes('technik'))) out.push(g ? `Technik zuerst. Typischer Fehler: ${g.f}` : 'Technik zuerst, langsam und sauber.');
+  if (b.has('halb')) out.push('Nimm dir den vollen Weg vor, lieber mit weniger Wiederholungen.');
+  if (b.has('schwung')) out.push(g ? `Ohne Schwung. ${g.t}` : 'Ohne Schwung, langsam ablassen.');
+  if (b.has('muskel')) { const [m] = musclesOf(ex)[0] || []; out.push(m ? `Spür ${MUSCLES[m].name} arbeiten. Wenn nicht, nimm weniger Gewicht.` : 'Weniger Gewicht, bis du den richtigen Muskel spürst.'); }
+  if (note?.text) out.push(`Deine Notiz: ${note.text}`);
+  return out.join(' ');
+};
+
+const clampKg = (kg, weights) => (weights.length ? Math.max(Math.min(...weights), ...weights.filter((w) => w <= kg)) : kg);
+// Claude ändert den Plan ohne Rückfrage. Deshalb gelten hier engere Grenzen als bei einem Vorschlag:
+// höchstens ein Gewichtsschritt, ein Satz mehr, nichts steigern bei Schmerz oder unsauberer Technik, keine überlange Einheit.
+export const guardPlan = (state, exMap, units) => state.plan.map((old) => {
+  const u = units.find((x) => x.id === old.id);
+  if (!u) return old;
+  const seen = new Set(), at = Date.now();
+  let items = u.items.filter((i) => { const ex = exMap.get(i.ex); if (!ex || !usable(ex, state.settings.equipment) || seen.has(i.ex)) return false; seen.add(i.ex); return true; }).map((i) => {
+    const ex = exMap.get(i.ex), last = lastDaySets(state.sets, ex.id), rule = targetOf(state, ex, { ex: i.ex }), was = old.items.find((o) => o.ex === i.ex);
+    const weights = ex.load ? state.settings.weights[ex.load] || [] : [], lastKg = Math.max(0, ...last.map((s) => s.kg || 0));
+    const hold = last.some((s) => badForm(s) || s.because?.includes('schmerz'));
+    const oneUp = weights.filter((w) => w > lastKg).sort((a, b) => a - b)[0] ?? lastKg;
+    const maxKg = !ex.load ? null : !lastKg ? rule.kg : hold ? Math.min(lastKg, rule.kg ?? lastKg) : Math.max(rule.kg || 0, lastKg, oneUp);
+    const inc = ex.metric === 'secs' ? 10 : 2;
+    return { ex: i.ex, sets: Math.max(1, Math.min(i.sets, was ? was.sets + 1 : 3, 5)), value: Math.max(1, Math.min(i.value, hold ? rule.value : Math.max(rule.value + inc, ex.lo))), kg: ex.load ? clampKg(Math.min(i.kg || rule.kg || 0, maxKg || Infinity), weights) || null : null, rest: i.rest, why: i.why, at };
+  });
+  if (items.length < 3) return old;
+  const minutes = (l) => l.reduce((n, i) => n + i.sets * (exMap.get(i.ex).side ? 115 : 100), 0) / 60;
+  while (minutes(items) > 38 && items.some((i) => i.sets > 2)) { const big = [...items].sort((a, b) => b.sets - a.sets)[0]; items = items.map((i) => (i === big ? { ...i, sets: i.sets - 1 } : i)); }
+  return { ...old, items };
+});
+
+// Was sich wirklich geändert hat, aus dem Vergleich berechnet und nicht aus dem Text von Claude
+export const diffPlan = (state, exMap, before, after) => after.flatMap((w) => {
+  const old = before.find((b) => b.id === w.id);
+  if (!old) return [`Neue Einheit ${w.name}.`];
+  const show = (i) => { const ex = exMap.get(i.ex), t = targetOf(state, ex, i); return `${i.sets} × ${t.value}${ex.metric === 'secs' ? ' s' : ''}${t.kg ? `, ${gearText(ex, t.kg)}` : ''}`; };
+  const out = [];
+  old.items.forEach((i) => { if (exMap.has(i.ex) && !w.items.some((n) => n.ex === i.ex)) out.push(`${w.name}: ${exMap.get(i.ex).name} ist raus.`); });
+  w.items.forEach((i) => {
+    const o = old.items.find((x) => x.ex === i.ex), name = exMap.get(i.ex)?.name, why = i.why ? ` ${i.why.replace(/[.\s]*$/, '.')}` : '';
+    if (!name) return;
+    if (!o) out.push(`${w.name}: neu ${name}, ${show(i)}.${why}`);
+    else if (show(o) !== show(i)) out.push(`${w.name}: ${name} ${show(i)} statt ${show(o)}.${why}`);
+  });
+  return out;
+});
 
 // Gesamturteil: Was heute dran ist und worauf zu achten ist
 export const assess = (state, exMap, today = dateKey()) => {
@@ -141,6 +200,7 @@ export const coachBrief = (state, exMap, today = dateKey()) => {
     letzte_trainings: a.trainings.map((t) => ({ vor_tagen: t.days, saetze: t.sets, muskeln: names(t.muscles), ueberwiegend_zu_schwer: t.hard })),
     rueckmeldungen_einheiten: [...state.sessions].filter((s) => s.feel || s.note).sort((x, y) => y.ts - x.ts).slice(0, 8).map((s) => ({ datum: s.date, einheit: s.name, gefuehl: FEEL[s.feel] || null, grund: reasonText(s.feel, s.because), notiz: s.note || '' })),
     rueckmeldungen_uebungen: state.sets.filter((s) => s.because?.length && s.date >= addDays(today, -27)).slice(-30).map((s) => [s.date, exMap.get(s.ex)?.name, s.feel, reasonText(s.feel, s.because)]),
+    notizen_zu_uebungen: [...(state.notes || [])].filter((n) => n.date >= addDays(today, -41)).sort((x, y) => y.ts - x.ts).slice(0, 25).map((n) => ({ datum: n.date, uebung: exMap.get(n.ex)?.name, notiz: n.text, ...(n.answer ? { schon_beantwortet: n.answer } : {}) })),
     noch_nicht_erholt: names(a.tired), leistung_sechs_wochen_prozent: a.trend === null ? null : Math.round(a.trend * 10) / 10,
     plateaus: a.stuck.map((p) => ({ uebung: p.name, veraenderung_prozent: Math.round(p.change * 10) / 10, vermutung: p.advice })),
     leichte_woche_empfohlen: a.deload, hinweise: a.notes.map((n) => `${n.title}: ${n.text}`), heute: `${a.day.title}. ${a.day.text}`,

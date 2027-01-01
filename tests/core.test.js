@@ -325,3 +325,53 @@ test('Sicherung enthält Plan, Chat, Einstellungen und nächste Einheit, aber ke
   const bad = parseBackup(JSON.stringify({ app: 'konsistenz', version: 3, data: { settings: { goal: 'x', favs: 3, model: 'evil' }, chat: [{ role: 'system', text: 'x', ts: 1 }, 7], nextUp: { plan: 1 } } })).data;
   assert.equal(bad.settings, null); assert.equal(bad.chat.length, 0); assert.equal(bad.nextUp, null);
 });
+
+test('Technik: leicht mit Schwung ist kein Grund zu steigern', () => {
+  const row = ex.get('db_row'), w = [4, 5, 6, 7];
+  assert.equal(nextTarget(row, [{ reps: 12, kg: 5, feel: 'leicht' }], w).kg, 6);
+  const t = nextTarget(row, [{ reps: 12, kg: 5, feel: 'leicht', because: ['schwung'] }], w);
+  assert.deepEqual([t.value, t.kg], [12, 5]);
+  assert.equal(nextTarget(row, [{ reps: 5, kg: 5, feel: 'schwer', because: ['unsauber'] }], w).kg, 4, 'unter dem Bereich trotzdem leichter');
+});
+
+test('Hinweis ohne KI nimmt Rückmeldung und Notiz auf', () => {
+  const c = co.appCue(ex.get('db_row'), [{ because: ['schwung'] }], { text: 'Rechts wackelig' });
+  assert.match(c, /Ohne Schwung/); assert.match(c, /Rechts wackelig/);
+  assert.equal(co.appCue(ex.get('db_row'), [{}], null), '');
+});
+
+test('Automatische Planänderungen bleiben in engen Grenzen', () => {
+  const sets = [...training(dateKey(), [['db_row', 12, 5]]), ...training(dateKey(), [['db_curl', 10, 6]]).map((s) => ({ ...s, id: `c${s.id}`, because: ['schwung'] }))];
+  const s = mkState(sets, { settings: { goal: 3, rest: 75, equipment: ['dumbbell', 'kettlebell'], weights: { dumbbell: [4, 5, 6, 7, 8, 10], kettlebell: [12, 14.5] } } });
+  const mk = (e, sets, value, kg) => ({ ex: e, sets, value, kg, rest: 60, why: 'x' });
+  const out = co.guardPlan(s, ex, [{ id: 'a', items: [mk('db_row', 6, 30, 10), mk('db_curl', 3, 20, 10), mk('kb_goblet', 2, 10, 22), mk('band_row', 3, 10, null), mk('pushup', 3, 99, null), mk('pushup', 3, 9, null)] }]);
+  const a = Object.fromEntries(out[0].items.map((i) => [i.ex, i]));
+  assert.equal(a.db_row.kg, 6); assert.equal(a.db_row.sets, 3); assert.ok(a.db_row.value <= 14);
+  assert.equal(a.db_curl.kg, 6, 'unsaubere Technik: kein schwereres Gewicht');
+  assert.equal(a.kb_goblet.kg, 12); assert.equal(a.band_row, undefined, 'kein Band vorhanden');
+  assert.equal(out[0].items.filter((i) => i.ex === 'pushup').length, 1);
+  assert.equal(out[1], s.plan[1], 'nicht genannte Einheiten bleiben gleich');
+  assert.equal(co.guardPlan(s, ex, [{ id: 'a', items: [mk('db_row', 2, 8, 5)] }])[0], s.plan[0], 'zu kurze Einheit wird verworfen');
+  const d = co.diffPlan(s, ex, s.plan, out);
+  assert.ok(d.some((x) => x.includes('ist raus')) && d.some((x) => x.includes('Rudern mit einer Hantel 3 ×')));
+  assert.deepEqual(co.diffPlan(s, ex, s.plan, s.plan), []);
+});
+
+test('Auswertung: Claude bekommt Notizen, Antwort wird geprüft', async () => {
+  globalThis.localStorage = { getItem: () => 'sk-test' };
+  const real = globalThis.fetch; let body;
+  globalThis.fetch = async (u, o) => { body = JSON.parse(o.body); return new Response(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ urteil: 'Gut', text: 't', hinweise: [{ ex: 'db_row', hinweis: 'Ellbogen zur Hüfte.', antwort: 'Ja.' }, { ex: 'plank', hinweis: 'x', antwort: '' }], einheiten: [] }) }] })); };
+  try {
+    const { review } = await import('../js/ai.js');
+    const sets = training('2026-06-10', [['db_row', 10, 5]]), s = mkState(sets, { notes: [{ id: 'n', ts: 1, date: '2026-06-10', ex: 'db_row', session: 's2026-06-10', text: 'Muss der Ellbogen enger?' }], settings: { goal: 3, rest: 75, model: 'm', equipment: ['dumbbell'], weights: { dumbbell: [5], kettlebell: [] } } });
+    const r = await review(s, ex, { id: 's2026-06-10', name: 'A', date: '2026-06-10', duration: 900 }, sets);
+    assert.deepEqual(r.cues, [{ ex: 'db_row', text: 'Ellbogen zur Hüfte.', answer: 'Ja.' }]);
+    assert.ok(body.messages[0].content.includes('Muss der Ellbogen enger?'));
+  } finally { globalThis.fetch = real; }
+});
+
+test('Sicherung enthält Notizen und Hinweise', () => {
+  const s = mkState([], { notes: [{ id: 'n', ts: 1, date: '2026-06-10', ex: 'pushup', session: null, text: 'Hände enger' }], cues: { pushup: { ts: 2, by: 'claude', text: 'x' }, weg: { ts: 2, text: 'x' } } });
+  const { data } = parseBackup(makeBackup(s));
+  assert.equal(data.notes.length, 1); assert.deepEqual(Object.keys(data.cues), ['pushup']);
+});

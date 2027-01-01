@@ -17,10 +17,14 @@ export const FEEL = { leicht: 'Zu leicht', passt: 'Genau richtig', schwer: 'Zu s
 
 // Woran es lag. Gespeichert am letzten Satz der Übung und an der Einheit.
 export const REASONS = {
-  leicht: { gewicht: 'Gewicht zu klein', fit: 'Guter Tag', technik: 'Technik sitzt' },
-  schwer: { gewicht: 'Gewicht zu hoch', kraft: 'Muskel war fertig', technik: 'Technik unsicher', puste: 'Außer Puste', muede: 'Müde oder schlecht geschlafen' },
+  leicht: { gewicht: 'Gewicht zu klein', fit: 'Guter Tag' },
+  schwer: { gewicht: 'Gewicht zu hoch', kraft: 'Muskel war fertig', puste: 'Außer Puste', muede: 'Müde oder schlecht geschlafen' },
 };
-export const reasonText = (feel, list) => (list || []).map((k) => (k === 'schmerz' ? 'Hat wehgetan' : REASONS[feel]?.[k])).filter(Boolean).join(', ');
+// Technik ist unabhängig vom Gefühl: Auch „leicht“ kann heißen, dass die Ausführung nicht gestimmt hat.
+export const TECHNIQUE = { unsauber: 'Unsicher bei der Technik', halb: 'Nicht den vollen Weg', schwung: 'Mit Schwung', muskel: 'Falschen Muskel gespürt' };
+const LEGACY = { leicht: { technik: 'Technik sitzt' }, schwer: { technik: 'Technik unsicher' } };
+export const badForm = (s) => !!s.because?.some((k) => TECHNIQUE[k] || (k === 'technik' && s.feel === 'schwer'));
+export const reasonText = (feel, list) => (list || []).map((k) => (k === 'schmerz' ? 'Hat wehgetan' : REASONS[feel]?.[k] || TECHNIQUE[k] || LEGACY[feel]?.[k])).filter(Boolean).join(', ');
 
 // Was die drei Antworten bedeuten. Gefragt wird nach den Wiederholungen, die noch gegangen wären.
 export const FEEL_HINT = {
@@ -32,11 +36,12 @@ export const FEEL_HINT = {
 export const suggestFeel = (ex, sets, goal) => {
   if (!goal || !sets.length) return null;
   const secs = ex.metric === 'secs', vals = sets.map((s) => (secs ? s.secs : s.reps)), tol = secs ? 5 : 1, unit = (n) => (secs ? 'Sekunden' : n === 1 ? 'Wiederholung' : 'Wiederholungen');
+  const maybe = ' Oder lag es an der Technik? Dann gib das unten an.';
   const miss = vals.map((v) => goal - v);
-  if (miss[0] >= tol && vals.length > 1) return { feel: 'schwer', text: `Schon im ersten Satz ${miss[0] === 1 ? 'fehlte' : 'fehlten'} ${miss[0]} ${unit(miss[0])}. Das spricht für zu schwer.` };
-  if (Math.max(...miss) > tol) return { feel: 'schwer', text: `Dir fehlten bis zu ${Math.max(...miss)} ${unit(2)} zur Vorgabe. Das spricht für zu schwer.` };
+  if (miss[0] >= tol && vals.length > 1) return { feel: 'schwer', text: `Schon im ersten Satz ${miss[0] === 1 ? 'fehlte' : 'fehlten'} ${miss[0]} ${unit(miss[0])}. Das spricht für zu schwer.${maybe}` };
+  if (Math.max(...miss) > tol) return { feel: 'schwer', text: `Dir fehlten bis zu ${Math.max(...miss)} ${unit(2)} zur Vorgabe. Das spricht für zu schwer.${maybe}` };
   if (miss.at(-1) > 0) return { feel: 'passt', text: 'Nur am Ende fehlte ein wenig. Das ist normal und spricht für genau richtig.' };
-  if (vals.every((v) => v - goal >= 3 * tol)) return { feel: 'leicht', text: 'Du lagst in jedem Satz deutlich über der Vorgabe. Das spricht für zu leicht.' };
+  if (vals.every((v) => v - goal >= 3 * tol)) return { feel: 'leicht', text: `Du lagst in jedem Satz deutlich über der Vorgabe. Das spricht für zu leicht, wenn jede Wiederholung sauber war.` };
   return { feel: null, text: 'Vorgabe geschafft. Jetzt zählt, wie viel noch gegangen wäre.' };
 };
 
@@ -86,6 +91,8 @@ export const nextTarget = (ex, lastSets, weights = [], equipment = null) => {
     const v = variant(ex.down), less = kg ? step(kg, weights, ex.load, -1) ?? kg : null;
     return { value: ex.lo, kg: less, ...(v ? { swap: v } : {}), why: 'Schmerz gemeldet, nur machen, wenn es heute schmerzfrei geht' };
   }
+  // Erst sauber, dann mehr. Gilt auch, wenn es leicht war.
+  if (valid.some(badForm) && worst >= ex.lo) return { value: Math.min(worst, ex.hi), kg, why: 'Erst die Technik, deshalb gleiche Vorgabe' };
   if (feel === 'schwer') {
     if (worst >= ex.lo) return { value: worst, kg, why: 'War schwer, also noch einmal gleich' };
     const down = ex.load && kg ? step(kg, weights, ex.load, -1) : null;

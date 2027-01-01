@@ -1,13 +1,14 @@
 import { useState, useEffect, useMemo } from '../vendor/preact.js';
 import { html, I, soft, Body, Thumb, fmtSet, toast, Picker, Back, Sheet } from './ui.js';
 import { useStore, exercises, put, del, setKv, makeSet, lastSet, weightsFor, startKg, newId, get } from './store.js';
-import { nextTarget, nextWorkout, adaptWorkout, estimateMinutes, SNACKS, DEFAULT_PLAN, FEEL, FEEL_HINT, REASONS, reasonText, suggestFeel, prescribed } from './plan.js';
+import { nextTarget, nextWorkout, adaptWorkout, estimateMinutes, SNACKS, DEFAULT_PLAN, FEEL, FEEL_HINT, REASONS, TECHNIQUE, suggestFeel } from './plan.js';
 import { usable, gearText, kgShort } from './catalog.js';
 import { blocks, weekSummary, weekStreak, isRecord, lastDaySets, valueOf, muscleLoad, heatOf, volumeByGroup, tonnage } from './stats.js';
 import { dateKey, addDays, daysBetween, fmtLong, fmtTime, num, fmtDur } from './dates.js';
 import { ExerciseSheet, MuscleInfo, Lesson } from './views-learn.js';
-import { assess, easeIn } from './coach.js';
-import * as ai from './ai.js';
+import { assess, targetOf } from './coach.js';
+import { startReview, release, canReview, process, dismiss, undoChange, saveNote } from './review.js';
+import { GUIDE } from './guide.js';
 import { buzz } from './native.js';
 
 const kgStep = (ex, kg, dir) => {
@@ -82,9 +83,7 @@ const upcoming = (state) => {
   const w = nextWorkout(state.plan, state.sessions);
   return state.nextUp?.plan === w.id ? { ...w, items: state.nextUp.items, byClaude: true } : w;
 };
-const targetFor = (state, ex, item, skipSession = null) => (prescribed(item, state.sets.filter((s) => s.session !== skipSession))
-  ? { value: item.value, kg: item.kg ?? null, why: item.why || 'Von Claude geplant' }
-  : (() => { const last = lastDaySets(state.sets.filter((s) => s.session !== skipSession), ex.id); return easeIn(nextTarget(ex, last, weightsFor(ex), state.settings.equipment), ex, last.length ? daysBetween(last[0].date, dateKey()) : null, weightsFor(ex)); })());
+const targetFor = targetOf;
 const fmtTarget = (ex, t) => `${t.value}${ex.metric === 'secs' ? ' s' : ''}${t.kg ? ` mit ${kgShort(ex, t.kg)}` : ''}`;
 
 export const Today = ({ go }) => {
@@ -103,6 +102,7 @@ export const Today = ({ go }) => {
     <div style="margin-top:14px"><${Body} heat=${heatOf(load)} h=${262} sel=${sel} onPick=${(m) => setSel(sel === m ? null : m)} /></div>
     <div class="row between small mute" style="margin-top:8px"><span>Letzte 7 Tage. Tippe auf einen Muskel.</span><span class="row" style="gap:6px"><span class="legend" role="img" aria-label="Blass heißt wenig, rot heißt Wochenziel erreicht"></span>Ziel</span></div>
     ${sel && html`<${MuscleInfo} m=${sel} load=${load} sets=${state.sets.filter((s) => s.date >= from)} onOpen=${setInfo} />`}
+    <${CoachReview} state=${state} go=${go} />
     <${Logger} state=${state} />
     ${state.session ? html`<div class="card row between"><h2>${state.session.name} läuft</h2><button class="btn main" onClick=${() => go('session')}>Weiter</button></div>`
     : html`<div class="card"><h2>${day.title}</h2><p class="small mute" style="margin:4px 0 14px">${day.text}</p><div class="row between"><div><h3>${next.name}</h3><p class="small mute">${day.go ? '' : 'Als Nächstes, '}etwa ${estimateMinutes(next, map)} Minuten${next.byClaude ? ', von Claude geplant' : ''}</p></div>
@@ -119,18 +119,32 @@ export const Today = ({ go }) => {
 export const begin = (workout) => setKv('session', { id: newId(), plan: workout.id, name: workout.name, ts: Date.now(), items: workout.items.map((i) => ({ ...i })) });
 
 // Woran lag es? Mehrere Gründe möglich
-const Reasons = ({ feel, value = [], onChange }) => html`<div style="margin-top:10px"><p class="small mute">Woran lag es?</p><div class="chips">${Object.entries(REASONS[feel]).map(([k, l]) => html`<button class=${value.includes(k) ? 'on' : ''} aria-pressed=${value.includes(k)} onClick=${() => onChange(value.includes(k) ? value.filter((x) => x !== k) : [...value, k])}>${l}</button>`)}</div></div>`;
+const Reasons = ({ label, options, value = [], onChange }) => html`<div style="margin-top:10px"><p class="small mute">${label}</p><div class="chips">${Object.entries(options).map(([k, l]) => html`<button class=${value.includes(k) ? 'on' : ''} aria-pressed=${value.includes(k)} onClick=${() => onChange(value.includes(k) ? value.filter((x) => x !== k) : [...value, k])}>${l}</button>`)}</div></div>`;
 
 // Einschätzung mit klaren Kriterien. Schmerz ist eine eigene Angabe und hängt nicht an leicht oder schwer.
-const Feel = ({ q, hint, sug, rec, onChange }) => {
+const Feel = ({ q, hint, sug, rec, onChange, technique }) => {
   const [help, setHelp] = useState(false), because = rec.because || [], pain = because.includes('schmerz');
-  const only = because.filter((k) => k !== 'schmerz');
+  const keep = because.filter((k) => k === 'schmerz' || TECHNIQUE[k]), only = because.filter((k) => k !== 'schmerz'), set = (group, v) => onChange({ because: [...because.filter((k) => !group[k]), ...v] });
   return html`<div style="margin:10px 0 4px"><p style="font-weight:600;font-size:15px">${q}</p>${sug && html`<p class="small mute" style="margin-top:2px">${sug.text}</p>`}
-    <div class="feel" style="margin-top:10px">${Object.entries(FEEL).map(([k, l]) => html`<button class=${`${rec.feel === k ? 'on' : ''} ${!rec.feel && sug?.feel === k ? 'sug' : ''}`} aria-pressed=${rec.feel === k} onClick=${() => onChange({ feel: k, because: pain ? ['schmerz'] : [] })}>${l}<span>${hint[k]}</span></button>`)}</div>
-    ${REASONS[rec.feel] && html`<${Reasons} feel=${rec.feel} value=${only} onChange=${(v) => onChange({ because: pain ? [...v, 'schmerz'] : v })} />`}
+    <div class="feel" style="margin-top:10px">${Object.entries(FEEL).map(([k, l]) => html`<button class=${`${rec.feel === k ? 'on' : ''} ${!rec.feel && sug?.feel === k ? 'sug' : ''}`} aria-pressed=${rec.feel === k} onClick=${() => onChange({ feel: k, because: keep })}>${l}<span>${hint[k]}</span></button>`)}</div>
+    ${REASONS[rec.feel] && html`<${Reasons} label="Woran lag es?" options=${REASONS[rec.feel]} value=${because.filter((k) => REASONS[rec.feel][k])} onChange=${(v) => set(REASONS[rec.feel], v)} />`}
+    ${technique && rec.feel && html`<${Reasons} label="War an der Technik etwas?" options=${TECHNIQUE} value=${because.filter((k) => TECHNIQUE[k])} onChange=${(v) => set(TECHNIQUE, v)} />`}
     <div class="row between"><button class="link small" onClick=${() => setHelp(true)}>Wie entscheide ich das?</button><label class="row small" style="min-height:44px;gap:8px"><input type="checkbox" style="width:20px;height:20px;accent-color:var(--red)" checked=${pain} onChange=${(e) => onChange({ because: e.target.checked ? [...only, 'schmerz'] : only })} />Hat wehgetan</label></div>
     ${pain && html`<p class="small bad">Mach diese Übung heute nicht weiter. Beim nächsten Mal wird sie leichter, und nur wenn sie schmerzfrei geht.</p>`}
     ${help && html`<${Lesson} id="gefuehl" onClose=${() => setHelp(false)} />`}</div>`;
+};
+
+// Was der Coach vor dieser Übung sagt. Ohne eigenen Hinweis der typische Fehler aus der Anleitung.
+const Cue = ({ state, ex }) => {
+  const c = state.cues[ex.id], g = GUIDE[ex.id];
+  const text = c?.text || (g ? `Achte darauf: ${g.f}` : '');
+  return (text || c?.answer) && html`<div class="cue"><h3>${c?.text ? 'Dein Coach erinnert dich' : 'Häufiger Fehler'}</h3>${text && html`<p>${c?.text ? text : g.f}</p>`}${c?.answer && html`<p style="margin-top:8px"><b>Zu deiner Frage:</b> ${c.answer}</p>`}</div>`;
+};
+const Note = ({ state, ex, session }) => {
+  const old = state.notes.find((n) => n.session === session && n.ex === ex.id);
+  const [text, setText] = useState(old?.text || ''), [open, setOpen] = useState(!!old);
+  return open ? html`<label class="field" style="margin-top:10px">Notiz oder Frage zu dieser Übung<textarea style="min-height:60px" placeholder="Rechts wackelig. Müssen die Ellbogen enger?" value=${text} onInput=${(e) => { setText(e.target.value); saveNote(ex.id, e.target.value, session); }}></textarea></label>`
+    : html`<button class="link small" onClick=${() => setOpen(true)}>Notiz oder Frage</button>`;
 };
 
 const SessionItem = ({ state, session, item, idx, onLogged, onInfo }) => {
@@ -143,33 +157,47 @@ const SessionItem = ({ state, session, item, idx, onLogged, onInfo }) => {
   const sug = full ? suggestFeel(ex, done, done[0].goal) : null, last = done.at(-1);
   const cell = (val, unit, less, more, l1, l2) => html`<button class="step" aria-label=${l1} onClick=${less}><${I} n="minus" /></button><span class="num grow" style="text-align:center;font-size:20px;font-weight:650">${val}<span class="unit" style="margin-top:2px">${unit}</span></span><button class="step" aria-label=${l2} onClick=${more}><${I} n="plus" /></button>`;
   return html`<section class="card"><div class="row"><button aria-label=${`Anleitung zu ${ex.name}`} onClick=${onInfo}><${Thumb} ex=${ex} size=${60} /></button><div class="grow"><h2>${ex.name}</h2><p class="small mute">${item.sets} Sätze mit ${target.value}${ex.metric === 'secs' ? ' Sekunden' : ' Wiederholungen'}${ex.side ? ' je Seite' : ''}</p>${ex.load && html`<p class="small"><b>${gearText(ex, target.kg || startKg(ex))}</b></p>`}<p class="small mute">${item.rest || state.settings.rest} s Pause</p><p class="small mute">${target.why}</p></div></div>
+    <${Cue} state=${state} ex=${ex} />
     <div class="row" style="gap:18px"><button class="link small" onClick=${onInfo}>Anleitung</button>${!done.length && html`<button class="link small" onClick=${() => setSwap(true)}>Tauschen</button>`}</div>
     ${done.map((s, i) => html`<div class="set"><span class="grow mute">Satz ${i + 1}</span><b class="num">${fmtSet(s)}</b><button class="icon" style="margin-right:-12px" aria-label=${`Satz ${i + 1} löschen`} onClick=${() => del('sets', s.id)}><${I} n="close" /></button></div>`)}
     ${!full ? html`<div class="row" style="gap:0;margin-top:4px">${cell(v, ex.metric === 'secs' ? 'Sekunden' : 'Wdh.', () => setV(Math.max(1, v - inc(ex))), () => setV(v + inc(ex)), 'Weniger', 'Mehr')}${ex.load && cell(num(kg, 2), ex.n === 2 ? 'kg je Hantel' : 'kg', () => setKg(kgStep(ex, kg, -1)), () => setKg(kgStep(ex, kg, 1)), 'Leichter', 'Schwerer')}
       <button class="ok" style="margin-left:8px" aria-label=${`Satz ${done.length + 1} eintragen`} onClick=${() => { log(state, ex.id, v, kg, { session: session.id, item: idx, goal: target.value }); onLogged(); }}><${I} n="check" /></button></div>`
-    : html`<${Feel} q=${ex.metric === 'secs' ? 'Wie lange hättest du noch sauber halten können?' : 'Wie viele saubere Wiederholungen wären noch gegangen?'} hint=${FEEL_HINT[ex.metric]} sug=${sug} rec=${last} onChange=${(p) => put('sets', { ...last, ...p })} /><button class="link small" onClick=${() => patch({ sets: item.sets + 1 })}>Noch ein Satz</button>`}
+    : html`<${Feel} q=${ex.metric === 'secs' ? 'Wie lange hättest du noch sauber halten können?' : 'Wie viele saubere Wiederholungen wären noch gegangen?'} hint=${FEEL_HINT[ex.metric]} sug=${sug} rec=${last} technique onChange=${(p) => put('sets', { ...last, ...p })} /><button class="link small" onClick=${() => patch({ sets: item.sets + 1 })}>Noch ein Satz</button>`}
+    <${Note} key=${ex.id} state=${state} ex=${ex} session=${session.id} />
     ${swap && html`<${Picker} title="Übung tauschen" onInfo=${setLook} onClose=${() => setSwap(false)} onPick=${(id) => { patch({ ex: id, value: null, kg: null, why: null, at: null }); setSwap(false); }} />`}
     ${look && html`<${ExerciseSheet} id=${look} onClose=${() => setLook(null)} />`}
   </section>`;
 };
 
 // Rückblick nach dem Training: was gearbeitet hat, was sich ändert, dazu auf Wunsch Claude
+// Ergebnis der automatischen Auswertung, auf der Startseite und im Plan
+export const ChangeEntry = ({ c, latest }) => html`<div>${c.title && html`<h3>${c.title}</h3>`}${c.text && html`<p class="small" style="margin-top:4px">${c.text}</p>`}
+  ${c.kept && html`<p class="small mute" style="margin-top:6px">Den Plan habe ich gelassen, weil du ihn inzwischen selbst geändert oder schon wieder trainiert hast.</p>`}
+  ${c.list?.length ? html`<ul class="small">${c.list.map((x) => html`<li>${x}</li>`)}</ul>` : html`<p class="small mute" style="margin-top:6px">Der Plan bleibt, wie er ist.</p>`}
+  ${c.undone ? html`<p class="small mute">Rückgängig gemacht.</p>` : latest && c.before && c.list?.length > 0 && html`<button class="link small" onClick=${() => { undoChange(c); toast('Plan von vor dem Training wiederhergestellt'); }}>Änderungen rückgängig machen</button>`}</div>`;
+
+const CoachReview = ({ state, go }) => {
+  const r = state.reviews, c = r.fresh && state.changes.find((x) => x.session === r.fresh), waiting = r.queue.filter((q) => !q.open);
+  if (r.busy) return html`<div class="card"><h2>Dein Coach wertet das Training aus</h2><p class="small mute">Das dauert meist unter einer Minute. Du kannst die App schließen, dann geht es beim nächsten Öffnen weiter.</p></div>`;
+  if (c) return html`<div class="card"><h2 style="margin-bottom:8px">Dein Coach zu: ${c.name}</h2><${ChangeEntry} c=${c} latest=${state.changes[0] === c} /><div class="row" style="margin-top:8px"><button class="btn grow" onClick=${() => go('plan')}>Plan ansehen</button><button class="btn main grow" onClick=${dismiss}>Verstanden</button></div></div>`;
+  if (waiting.length && canReview()) return html`<div class="card"><h2>Auswertung steht noch aus</h2><p class="small mute">${r.error || 'Sie startet, sobald du Internet hast.'}</p><button class="btn" style="margin-top:10px" onClick=${() => process(true)}>Jetzt versuchen</button></div>`;
+  return null;
+};
+
 const Summary = ({ sum, go }) => {
   const state = useStore(), map = exercises();
-  const [busy, setBusy] = useState(false), [res, setRes] = useState(null), [err, setErr] = useState(null), [taken, setTaken] = useState(false);
+  // Beim Verlassen startet die Auswertung von selbst
+  useEffect(() => () => release(sum.id), []);
   const v = volumeByGroup(sum.sets, map), heat = Object.fromEntries(Object.entries(v).map(([k, n]) => [k, n / 3]));
   // Rückmeldung zur ganzen Einheit, sofort gespeichert
   const rec = state.sessions.find((x) => x.id === sum.id) || {};
   const save = (p) => put('sessions', { ...rec, ...p });
-  const ask = async () => { setBusy(true); setErr(null); try { setRes(await ai.debrief(state, map, { ...sum, feedback: { gefuehl: FEEL[rec.feel] || null, grund: reasonText(rec.feel, rec.because), notiz: rec.note || '' } })); } catch (e) { setErr(e.message); } setBusy(false); };
   return html`<div><h1>Geschafft</h1><p class="mute">${sum.sets.length} ${sum.sets.length === 1 ? 'Satz' : 'Sätze'} in ${Math.max(1, Math.round(sum.duration / 60))} ${sum.duration < 90 ? 'Minute' : 'Minuten'}${tonnage(sum.sets, map) ? `, zusammen ${num(tonnage(sum.sets, map), 0)} kg bewegt` : ''}</p>
     <div style="margin-top:16px"><${Body} heat=${heat} h=${230} /></div>
     <section class="sec"><${Feel} q="Wie war das Training insgesamt?" hint=${FEEL_HINT.all} rec=${rec} onChange=${save} />
       <label class="field" style="margin-top:12px">Was ist dir aufgefallen?<input value=${rec.note || ''} placeholder="Linke Schulter war steif" onChange=${(e) => save({ note: e.target.value })} /></label></section>
     ${sum.changes.length > 0 && html`<section class="sec"><h2>Beim nächsten Mal</h2><ul>${sum.changes.map((c) => html`<li>${c}</li>`)}</ul></section>`}
-    ${ai.getKey() && !res && html`<button class="btn wide" style="margin-top:20px" disabled=${busy} onClick=${ask}>${busy ? 'Claude sieht sich dein Training an …' : 'Rückmeldung von Claude'}</button>`}${err && html`<p class="bad small" style="margin-top:8px">${err}</p>`}
-    ${res && html`<section class="card"><h2>${res.urteil}</h2><p style="margin-top:8px">${res.text}</p>${res.next && html`<h3 style="margin-top:14px">Vorschlag für ${res.next.name}</h3><ul>${res.next.items.map((i) => html`<li>${i.sets} × ${fmtTarget(map.get(i.ex), i)} ${map.get(i.ex).name}. <span class="mute">${i.why}</span></li>`)}</ul>
-      <button class="btn main wide" style="margin-top:12px" disabled=${taken} onClick=${() => { setKv('nextUp', { plan: res.next.id, items: res.next.items }); setTaken(true); }}>${taken ? 'Übernommen' : 'So machen wir es'}</button>`}</section>`}
+    <p class="small mute" style="margin-top:16px">${canReview() ? 'Wenn du auf Fertig tippst, wertet Claude das Training aus, beantwortet deine Fragen und passt den Plan weiter an.' : 'Deine Notizen stehen beim nächsten Mal direkt an der Übung.'}</p>
     <div class="stack" style="margin-top:20px"><button class="btn main" onClick=${() => go('home')}>Fertig</button><button class="link" onClick=${() => navigator.clipboard?.writeText(sum.text).then(() => toast('Text für Strava kopiert'), () => toast('Kopieren nicht möglich'))}>Text für Strava kopieren</button></div></div>`;
 };
 
@@ -187,13 +215,15 @@ export const Session = ({ go }) => {
     const map = exercises(), today = dateKey(), duration = (mine.at(-1).ts - s.ts) / 1000;
     await put('sessions', { id: s.id, ts: s.ts, date: dateKey(s.ts), plan: s.plan, name: s.name, duration, note: '' });
     const workout = state.plan.find((p) => p.id === s.plan);
-    let changes = [];
+    let changes = [], before = state.plan;
     if (workout) {
       const r = adaptWorkout(workout, s.items, (i) => mine.filter((x) => x.item === i), map, { weights: state.settings.weights, equipment: state.settings.equipment, perWeek: muscleLoad(get(), map, addDays(today, -6), today) });
       changes = r.changes;
+      before = state.plan;
       setKv('plan', state.plan.map((p) => (p.id === workout.id ? r.workout : p)));
     }
     if (state.nextUp?.plan === s.plan) setKv('nextUp', null);
+    startReview({ id: s.id, ts: s.ts, name: s.name }, mine, before, changes);
     const by = new Map(); mine.forEach((x) => by.set(x.ex, [...(by.get(x.ex) || []), fmtSet(x)]));
     setSum({ id: s.id, name: s.name, sets: mine, items: s.items, duration, changes, text: `${s.name}\n${[...by].map(([id, l]) => `${map.get(id).name}: ${l.join(', ')}`).join('\n')}` });
     setKv('session', null); scrollTo(0, 0);
@@ -230,6 +260,7 @@ export const Plan = ({ go }) => {
       ${!state.session && html`<button class=${`btn wide ${w.id === next.id ? 'main' : ''}`} style="margin-top:10px" onClick=${() => { begin(w); go('session'); }}>Starten</button>`}</section>`; })}
     <div class="stack" style="margin-top:16px"><button class="btn" onClick=${() => go('coach', 'Stell mir einen neuen Trainingsplan zusammen, passend zu meinen letzten Wochen.')}>Neuen Plan vom Coach</button><button class="btn" onClick=${() => setLib(true)}>Alle Übungen und Anleitungen</button><button class="btn" onClick=${() => setEdit({ id: newId(), name: 'Neue Einheit', items: [] })}>Neue Einheit</button>
       <button class="link" onClick=${() => confirm('Deinen Plan durch den Standardplan ersetzen?') && setKv('plan', DEFAULT_PLAN)}>Standardplan wiederherstellen</button></div>
+    ${state.changes.length > 0 && html`<section class="sec"><h2>Was sich geändert hat</h2>${state.changes.slice(0, 5).map((c, i) => html`<details class="change"><summary>${new Date(c.ts).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}, ${c.name}</summary><${ChangeEntry} c=${c} latest=${i === 0} /></details>`)}</section>`}
     ${lib && html`<${Picker} title="Alle Übungen" onClose=${() => setLib(false)} onPick=${setInfo} />`}
     ${info && html`<${ExerciseSheet} id=${info} onClose=${() => setInfo(null)} />`}
     ${edit && html`<${EditWorkout} workout=${edit} onClose=${() => setEdit(null)} onSave=${save} onDelete=${state.plan.length > 1 && state.plan.some((p) => p.id === edit.id) && (() => { setKv('plan', state.plan.filter((p) => p.id !== edit.id)); setEdit(null); })} />`}</div>`;

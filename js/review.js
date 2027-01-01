@@ -1,0 +1,98 @@
+// Nach jedem Training: Die App gibt sofort Hinweise und passt an. Claude wertet danach von selbst aus
+// und verfeinert beides. Ohne Netz oder bei Fehlern bleibt das Training in der Warteschlange.
+import * as ai from './ai.js';
+import { get, exercises, setKv } from './store.js';
+import { appCue, diffPlan, guardPlan } from './coach.js';
+import { dateKey } from './dates.js';
+
+const MAX_AUTO = 3;
+let running = false;
+
+const logEntry = (entry) => {
+  const old = get().changes.find((c) => c.session === entry.session);
+  setKv('changes', [{ ...old, ...entry, before: old?.before ?? entry.before }, ...get().changes.filter((c) => c.session !== entry.session)].sort((a, b) => b.ts - a.ts).slice(0, 12));
+};
+
+// Direkt beim Beenden, ohne Netz. before: Plan vor der Anpassung
+export const startReview = (session, sets, before, list) => {
+  const state = get(), map = exercises(), cues = { ...state.cues };
+  new Set(sets.map((s) => s.ex)).forEach((id) => {
+    const note = state.notes.find((n) => n.session === session.id && n.ex === id);
+    cues[id] = { ts: Date.now(), by: 'app', text: appCue(map.get(id), sets.filter((s) => s.ex === id), note) };
+  });
+  setKv('cues', cues);
+  logEntry({ ts: session.ts, session: session.id, name: session.name, list, before, by: 'app' });
+  setKv('reviews', { ...state.reviews, queue: [...state.reviews.queue.filter((q) => q.id !== session.id), { id: session.id, tries: 0, open: true }] });
+};
+
+// Die Rückmeldung zur Einheit ist fertig, ab jetzt darf ausgewertet werden
+export const release = (id) => {
+  const r = get().reviews;
+  if (!r.queue.some((q) => q.id === id)) return;
+  setKv('reviews', { ...r, queue: r.queue.map((q) => (q.id === id ? { ...q, open: false } : q)) });
+  process();
+};
+
+export const canReview = () => !!ai.getKey() && get().settings.autoReview !== false;
+
+export const process = async (force = false) => {
+  if (running || !canReview() || (!force && navigator.onLine === false)) return;
+  running = true;
+  try {
+    for (;;) {
+      const state = get(), r = state.reviews;
+      // „open“ heißt, die Zusammenfassung ist noch offen. Nach 15 Minuten gilt sie als verlassen.
+      const job = r.queue.find((q) => (force || q.tries < MAX_AUTO) && (!q.open || Date.now() - (state.sessions.find((s) => s.id === q.id)?.ts || 0) > 9e5));
+      if (!job) return;
+      const session = state.sessions.find((s) => s.id === job.id), sets = state.sets.filter((s) => s.session === job.id).sort((a, b) => a.ts - b.ts);
+      const drop = () => { const now = get().reviews; return { ...now, queue: now.queue.filter((q) => q.id !== job.id) }; };
+      if (!session || !sets.length) { setKv('reviews', drop()); continue; }
+      setKv('reviews', { ...r, busy: true, error: null });
+      try {
+        const map = exercises(), planBefore = state.plan;
+        const res = await ai.review(state, map, session, sets);
+        const now = get(), cues = { ...now.cues };
+        res.cues.forEach((c) => { if (!(cues[c.ex]?.ts > session.ts && cues[c.ex].by === 'claude')) cues[c.ex] = { ts: Date.now(), by: 'claude', text: c.text, answer: c.answer }; });
+        setKv('cues', cues);
+        setKv('notes', now.notes.map((n) => { const c = n.session === job.id && res.cues.find((x) => x.ex === n.ex); return c?.answer ? { ...n, answer: c.answer } : n; }));
+        // Nur anpassen, wenn du den Plan inzwischen nicht selbst geändert hast und es das neueste Training ist
+        const newest = !now.sessions.some((s) => s.ts > session.ts), free = now.plan === planBefore && newest;
+        let list = now.changes.find((c) => c.session === job.id)?.list || [];
+        if (free && res.units.length) {
+          const plan = guardPlan(now, map, res.units);
+          const before = now.changes.find((c) => c.session === job.id)?.before || planBefore;
+          list = diffPlan(now, map, before, plan);
+          setKv('plan', plan); setKv('nextUp', null);
+        }
+        logEntry({ ts: session.ts, session: job.id, name: session.name, title: res.urteil, text: res.text, list, by: 'claude', before: planBefore, kept: !free });
+        setKv('reviews', { ...drop(), busy: false, error: null, fresh: job.id });
+      } catch (e) {
+        const n = get().reviews;
+        setKv('reviews', { ...n, busy: false, error: e.message, queue: n.queue.map((q) => (q.id === job.id ? { ...q, tries: q.tries + 1 } : q)) });
+        return;
+      }
+    }
+  } finally { running = false; }
+};
+
+export const dismiss = () => setKv('reviews', { ...get().reviews, fresh: null });
+export const undoChange = (entry) => {
+  setKv('plan', entry.before); setKv('nextUp', null);
+  setKv('changes', get().changes.map((c) => (c.session === entry.session ? { ...c, undone: true } : c)));
+};
+
+// Notiz je Übung. Im Training eine pro Einheit, sonst frei.
+export const saveNote = (ex, text, session = null) => {
+  const notes = get().notes, old = session && notes.find((n) => n.session === session && n.ex === ex);
+  const rest = notes.filter((n) => n !== old);
+  if (!text.trim()) { if (old) setKv('notes', rest); return; }
+  setKv('notes', [...rest, { ...(old || { id: crypto.randomUUID?.() || `${Date.now()}${ex}`, ts: Date.now(), date: dateKey(), ex, session }), text }]);
+};
+
+// Beim Öffnen, bei neuer Verbindung und beim Zurückkehren nachholen
+export const watch = () => {
+  setKv('reviews', { ...get().reviews, busy: false });
+  addEventListener('online', () => process());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') process(); });
+  process();
+};

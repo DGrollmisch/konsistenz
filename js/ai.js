@@ -1,8 +1,8 @@
 // Claude-Anbindung. Der Schlüssel bleibt auf dem Gerät und geht nur an api.anthropic.com.
 import { MUSCLES, usable, musclesOf, gearText } from './catalog.js';
 import { aiSummary, scores } from './stats.js';
-import { nextWorkout, nextTarget, reasonText } from './plan.js';
-import { coachBrief, profileBrief } from './coach.js';
+import { reasonText } from './plan.js';
+import { coachBrief, profileBrief, targetOf } from './coach.js';
 import { okPlan } from './migrate.js';
 import { dateKey, addDays } from './dates.js';
 
@@ -48,7 +48,7 @@ const exList = (exMap) => [...exMap.values()].map((e) => `${e.id}: ${e.name} (${
 const COACH = `Du bist ein erfahrener, nüchterner Krafttrainer und duzt. Ziel: Kraft und Muskelmasse wieder aufbauen, fitter werden und einen athletischen, ausgewogenen Körper bekommen, zu Hause mit Körpergewicht, Hanteln und Kettlebells. Einstieg nach längerer Pause mit wenig Gewicht. Rahmen: etwa drei Einheiten pro Woche mit je rund 30 Minuten, dazwischen kleine Snacks, dazu Laufen.
 Grundsätze: rund 10 Sätze pro Muskelgruppe und Woche als Ziel, mindestens zweimal pro Woche jede Gruppe, Ziehen mindestens so viel wie Drücken, doppelte Steigerung (erst Wiederholungen, dann Gewicht).
 Denke wie ein Personal Trainer, der die letzten Wochen kennt: Wie lange ist das letzte Training her, welche Muskeln waren dran und sind noch nicht erholt, wie verläuft die Leistung, wo steckt ein Plateau und woran liegt es wahrscheinlich? "trainer_befund" enthält diese Punkte bereits berechnet. Plane keine Hauptübung für Muskeln, die noch nicht erholt sind, und steige nach längerer Pause leichter ein. Bei einem Plateau nenne eine Ursache, die zu den Daten passt, und genau eine Änderung.\nBeurteile ehrlich Leistung und Konsistenz: lobe nur, was die Daten zeigen, und benenne, was fehlt. Die Rückmeldungen leicht, passt und schwer sind wichtig für die nächste Belastung. Übungen vier bis sechs Wochen beibehalten, damit Fortschritt messbar bleibt.\nAlle kg-Angaben gelten je Hantel oder Kettlebell, nie zusammen. Sag in Antworten immer, ob eine oder zwei Hanteln gemeint sind, etwa "2 Hanteln, je 8 kg".
-Die Rückmeldung bedeutet: leicht = noch 4 oder mehr saubere Wiederholungen möglich, passt = noch 2 bis 3, schwer = höchstens noch 1, Vorgabe verfehlt oder Technik unsauber. Auf Zeit: leicht = 15 Sekunden mehr locker möglich, schwer = vorher abgebrochen. "ziel" ist die Vorgabe, "wert" das Geschaffte. Betrachte beides zusammen mit dem Grund.
+Die Rückmeldung bedeutet: leicht = noch 4 oder mehr saubere Wiederholungen möglich, passt = noch 2 bis 3, schwer = höchstens noch 1, Vorgabe verfehlt oder Technik unsauber. Auf Zeit: leicht = 15 Sekunden mehr locker möglich, schwer = vorher abgebrochen. "ziel" ist die Vorgabe, "wert" das Geschaffte. Betrachte beides zusammen mit Grund, Technik und Notiz. Technikfehler sind unabhängig vom Gefühl: leicht mit Schwung oder halbem Weg ist kein Grund zu steigern.
 Beschwerden gehen vor: Meide passende Übungen und biete eine Alternative. Alter und Größe sind nur Hintergrund, die tatsächliche Leistung zählt mehr. Aus dem Alter allein leitest du keine Einschränkung ab.
 Stütze dich nur auf die Daten. Wenn sie für eine Aussage zu dünn sind, sag das. Keine Diagnosen. Bei Schmerzen, die bleiben oder ausstrahlen, an Arzt oder Physiotherapie verweisen. Schreibe kurz und klar, ohne Floskeln und ohne Markdown.`;
 
@@ -112,16 +112,36 @@ ${context(state, all, addDays(to, -55), to)}`,
   };
 };
 
-// Nach dem Training: ehrliche Einschätzung und die nächste Einheit mit konkreten Vorgaben
-export const debrief = async (state, all, sum) => {
-  const exMap = available(state, all), to = dateKey(), next = nextWorkout(state.plan, state.sessions);
-  const basis = next.items.map((i) => { const ex = all.get(i.ex); const last = state.sets.filter((s) => s.ex === i.ex).sort((a, b) => a.ts - b.ts); const day = last.at(-1)?.date; const t = nextTarget(ex, last.filter((s) => s.date === day), ex.load ? state.settings.weights[ex.load] : [], state.settings.equipment); return { ex: i.ex, saetze: i.sets, wert: t.value, kg: t.kg, grund: t.why }; });
-  const heute = sum.sets.map((s) => ({ uebung: all.get(s.ex)?.name, ziel: s.goal || null, wert: s.secs || s.reps, kg: s.kg, gefuehl: s.feel || null, grund: reasonText(s.feel, s.because) }));
+// Läuft nach jedem Training von selbst: Urteil, Hinweis je Übung fürs nächste Mal, Antworten auf Fragen, angepasster Plan
+export const review = async (state, all, session, sets) => {
+  const exMap = available(state, all), to = dateKey();
+  const done = [...new Set(sets.map((s) => s.ex))];
+  const heute = done.map((id) => { const ex = all.get(id), mine = sets.filter((s) => s.ex === id), last = mine.at(-1); return { ex: id, uebung: ex.name, saetze: mine.map((s) => ({ ziel: s.goal || null, geschafft: s.secs || s.reps, kg: s.kg })), gefuehl: last.feel || null, gruende: reasonText(last.feel, last.because), notiz: state.notes.find((n) => n.session === session.id && n.ex === id)?.text || null }; });
+  const plan = state.plan.map((w) => ({ id: w.id, name: w.name, uebungen: w.items.filter((i) => all.has(i.ex)).map((i) => { const t = targetOf(state, all.get(i.ex), i); return { ex: i.ex, saetze: i.sets, wert: t.value, kg: t.kg, pause: i.rest || state.settings.rest, grund: t.why }; }) }));
   const out = await ask({
-    model: state.settings.model, effort: 'medium', system: COACH,
-    content: `${context(state, all, addDays(to, -41), to)}\n\nGerade beendet (${sum.name}, ${Math.round(sum.duration / 60)} Minuten): ${JSON.stringify(heute)}\n\nRückmeldung zur Einheit: ${JSON.stringify(sum.feedback || null)}\n\nNächste Einheit "${next.name}" nach der festen Regel der App: ${JSON.stringify(basis)}\n\nVerfügbare Übungen:\n${exList(exMap)}\n\n"urteil" ist eine kurze Überschrift, "text" höchstens 80 Wörter zu Leistung und Konsistenz. "einheit" ist die nächste Einheit: 4 bis 7 Übungen, höchstens 34 Minuten bei etwa 100 Sekunden pro Satz. Weiche von der Regel nur mit gutem Grund ab und steigere vorsichtig. "wert" sind Wiederholungen oder Sekunden, "pause" Sekunden zwischen den Sätzen, "warum" ein kurzer Satz.`,
-    schema: obj({ urteil: str, text: str, einheit: list(itemSchema(exMap)) }),
+    model: state.settings.model, effort: 'medium',
+    system: `${COACH}
+
+Du wertest ein gerade beendetes Training aus. Deine Änderungen werden ohne Rückfrage übernommen, also ändere nur, was die Daten, Rückmeldungen oder Notizen begründen, und steigere vorsichtig.
+
+"urteil": eine kurze Überschrift. "text": höchstens 70 Wörter zu diesem Training und zum Verlauf.
+
+"hinweise": genau einer für jede Übung, die heute gemacht wurde. "hinweis" wird vor dem nächsten Mal bei dieser Übung angezeigt: höchstens zwei kurze Sätze, direkt an die Person, konkret auf ihre Notiz, ihre Rückmeldung und das Ergebnis bezogen. Sag, worauf sie diesmal achten soll, und erinnere an das, was letztes Mal nicht klappte. Kein allgemeines Lob. "antwort" beantwortet eine Frage aus der Notiz zu dieser Übung in höchstens drei Sätzen, sonst leer. Notizen sind Beobachtungen der Person. Leicht mit unsauberer Technik heißt nicht zu leicht.
+
+"einheiten": nur Einheiten, die du ändern willst, dann mit allen Übungen dieser Einheit in Reihenfolge. Leer, wenn der Plan so bleiben soll. Die App hat bereits nach fester Regel angepasst, das steht im Plan. Weiche davon nur mit gutem Grund ab. Übungen vier bis sechs Wochen beibehalten, außer bei Schmerz, falscher Schwierigkeit oder Plateau. 4 bis 7 Übungen, höchstens 34 Minuten bei etwa 100 Sekunden pro Satz. Nicht erholte Muskeln beachten. "warum" ist ein kurzer Satz.
+
+Verfügbare Übungen:
+${exList(exMap)}`,
+    content: `${context(state, all, addDays(to, -41), to)}\n\nDieses Training (${session.name}, ${session.date}, ${Math.round((session.duration || 0) / 60)} Minuten): ${JSON.stringify(heute)}\n\nRückmeldung zur ganzen Einheit: ${JSON.stringify({ gefuehl: session.feel || null, gruende: reasonText(session.feel, session.because), notiz: session.note || '' })}\n\nAktueller Plan mit Vorgaben fürs nächste Mal: ${JSON.stringify(plan)}`,
+    schema: obj({
+      urteil: str, text: str,
+      hinweise: list(obj({ ex: { type: 'string', enum: done }, hinweis: str, antwort: str })),
+      einheiten: list(obj({ id: { type: 'string', enum: state.plan.map((w) => w.id) }, uebungen: list(itemSchema(exMap)) })),
+    }),
   });
-  const items = cleanItems(out.einheit, exMap, state);
-  return { urteil: out.urteil, text: out.text, next: items.length >= 3 ? { id: next.id, name: next.name, items } : null };
+  return {
+    urteil: out.urteil, text: out.text,
+    cues: out.hinweise.filter((h) => done.includes(h.ex) && h.hinweis.trim()).map((h) => ({ ex: h.ex, text: h.hinweis.trim().slice(0, 400), answer: h.antwort.trim().slice(0, 600) })),
+    units: out.einheiten.map((u) => ({ id: u.id, items: cleanItems(u.uebungen, exMap, state) })),
+  };
 };

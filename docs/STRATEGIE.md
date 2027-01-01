@@ -21,6 +21,7 @@ Ziel: wieder Muskelmasse aufbauen und fitter werden, mit Körpergewicht, Hanteln
   - Warnung bei einem Sprung von über 60 Prozent in der Wochenmenge und bei schnellem Gewichtsverlust.
   - Diese Schwellen sind praktische Setzungen, keine Studienwerte.
 - **Was die Rückmeldung bedeutet:** zu leicht heißt, noch vier oder mehr saubere Wiederholungen wären gegangen, genau richtig noch zwei bis drei, zu schwer höchstens eine. Die App vergleicht Vorgabe und Ergebnis und schlägt eine Antwort vor, entscheidet aber nicht. Schmerz ist eine eigene Angabe. Die Grenzen sind praktische Setzungen.
+- **Technik ist eine eigene Angabe,** unabhängig von leicht oder schwer. Bei unsauberer Ausführung bleibt die Vorgabe gleich, auch wenn es leicht war.
 - **Gewichte gelten immer je Hantel oder Kettlebell.** `n` im Katalog sagt, wie viele man braucht. Vorgaben, Steigerung und Maximalkraft rechnen mit dem Einzelgewicht. Nur das insgesamt bewegte Gewicht nach dem Training zählt beide Hanteln und beide Seiten.
 - **Profil:** Geburtsjahr, Größe, Erfahrung, Beschwerden und Ziel sind freiwillig. Das Alter allein ändert keine Regel. Gewicht und Größe ergeben den Eiweißrichtwert von 1,6 g je kg, höchstens für das Gewicht bei BMI 27.
 - **Keine Fotos.** Niemand wertet sie aus. Der Bauchumfang ist freiwillig und wird alle vier Wochen gemessen. Erst Änderungen ab 2 cm zählen, weil das Maßband streut.
@@ -45,6 +46,12 @@ Ziel: wieder Muskelmasse aufbauen und fitter werden, mit Körpergewicht, Hanteln
 
 - **Muskelfigur:** blass heißt kein Training, rot heißt Wochenziel erreicht. Sie zeigt den Trainingsumfang, nicht das Wachstum. Im Verlauf lässt sie sich für jeden Zeitraum ansehen, dann als Schnitt pro Woche.
 - **Rückmeldung mit Grund:** pro Übung und für die ganze Einheit, dazu eine freie Notiz. Gemeldeter Schmerz steht im Coach an erster Stelle.
+- **Notizen je Übung:** Beobachtungen und Fragen stehen direkt unter der Übung im Training und in ihrer Anleitung. Beim nächsten Mal erscheint oben ein kurzer Hinweis, der darauf eingeht.
+- **Automatische Auswertung nach jedem Training** (`js/review.js`): ein Aufruf pro Einheit, sobald die Zusammenfassung verlassen wird. Claude beantwortet Fragen, schreibt je Übung den Hinweis fürs nächste Mal und passt kommende Einheiten ohne Rückfrage an.
+  - Enge Grenzen (`guardPlan`): höchstens ein Gewichtsschritt und ein Satz mehr, nichts steigern bei Schmerz oder unsauberer Technik, nur vorhandene Geräte, höchstens etwa 38 Minuten.
+  - Was sich geändert hat, berechnet die App aus dem Vergleich beider Pläne. Jede letzte Änderung lässt sich zurücknehmen.
+  - Ohne Netz wartet die Auswertung und wird nachgeholt, höchstens dreimal von selbst. Ohne Schlüssel passt die App nach festen Regeln an und baut den Hinweis aus Rückmeldung und Notiz.
+  - Hast du den Plan inzwischen selbst geändert, bleibt er unangetastet.
 - **Chat:** Der Coach kennt Verlauf, Befund und Rückmeldungen. Er kann einen kompletten Plan mit Übungen, Sätzen, Wiederholungen, Gewichten und Pausen vorschlagen und Sätze aus Nachrichten erkennen. Übernommen wird erst auf Tipp. Planvorgaben gelten, bis die Übung einmal gemacht wurde, danach steigert die App selbst. Das Gespräch bleibt auf dem Gerät und ist Teil der Sicherung.
 - **Kennzahlen im Coach:** Konsistenz (Trainings gegen Ziel), Fortschritt (Anteil der Übungen mit Steigerung), Balance (Versorgung aller Muskeln), je über vier Wochen.
 - **Der Coach arbeitet auch ohne KI.** Mit API-Schlüssel beurteilt Claude nach dem Training Leistung und Konsistenz und schlägt die nächste Einheit vor. Gewichte sind dabei auf das Anderthalbfache des bisherigen Höchstwerts begrenzt.

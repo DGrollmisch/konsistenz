@@ -29,6 +29,9 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .btn:active { transform: scale(.98); opacity: .85; } .btn.main { background: var(--ink); color: #1a1a1c; } .btn.danger { background: none; color: var(--red-ink); } .btn.wide { width: 100%; } .btn:disabled { opacity: .4; }
 .link { color: var(--ink); text-decoration: underline; text-decoration-color: var(--mute); text-underline-offset: 4px; min-height: 44px; font-size: 15px; }
 
+.cue { background: var(--sunk); border-radius: 12px; padding: 12px 14px; margin-top: 12px; font-size: 15px; } .cue h3 { font-size: 13px; color: var(--mute); margin-bottom: 3px; }
+.change { border-top: 1px solid var(--line); padding: 4px 0 10px; } .change summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 550; }
+
 /* Muskelfigur */
 .body { display: flex; justify-content: center; gap: 4px; } .body svg { height: var(--h, 250px); width: auto; display: block; overflow: visible; }
 .body path { transition: fill .6s ease; } .body [data-m] { cursor: pointer; } .body .sel { stroke: var(--ink); stroke-width: 7px; paint-order: stroke; }

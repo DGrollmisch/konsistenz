@@ -74,6 +74,7 @@ export const LESSONS = [
     'Zu leicht: noch vier oder mehr. Genau richtig: noch zwei bis drei. Zu schwer: höchstens noch eine, oder du hast die Vorgabe verfehlt, oder die Technik wurde unsauber.',
     'Bei Übungen auf Zeit zählt die Haltung. Zu leicht: 15 Sekunden mehr wären locker gegangen. Genau richtig: 5 bis 15 Sekunden mehr. Zu schwer: Du hast vorher abgebrochen oder die Haltung gab nach.',
     'Verfehlte Wiederholungen sind ein starkes Zeichen, aber nicht allein. Fehlt nur im letzten Satz eine, ist das normal. Fehlen schon im ersten Satz welche, war es zu schwer. Trag immer ein, was du wirklich geschafft hast. Die App vergleicht es mit der Vorgabe und macht dir einen Vorschlag.',
+    'Leicht heißt nicht immer zu leicht. Mit Schwung, halbem Weg oder dem falschen Muskel geht vieles leichter. Gib dann die Technik an. Die App erhöht erst, wenn die Ausführung stimmt.',
     'Ein schlechter Tag ist kein Rückschritt. Wähle dann „Müde oder schlecht geschlafen“ als Grund, damit der Coach es richtig einordnet.',
     'Brennen und Anstrengung gehören dazu. Stechender oder ziehender Schmerz im Gelenk nicht. Tippe dann auf „Hat wehgetan“, egal wie leicht es war.',
     'Am Anfang verschätzt man sich leicht, meist zur vorsichtigen Seite. Nach ein paar Wochen wird das Gefühl genauer.'], src: [] },

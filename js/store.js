@@ -60,11 +60,12 @@ export const load = async () => {
     });
   }
   const lists = await Promise.all(STORES.map(readAll));
-  const [custom, plan, settings, activeRun, session, nextUp, chat, profile] = await Promise.all(['custom', 'plan', 'settings', 'activeRun', 'session', 'nextUp', 'chat', 'profile'].map(readKv));
+  const [custom, plan, settings, activeRun, session, nextUp, chat, profile, notes, cues, reviews, changes] = await Promise.all(['custom', 'plan', 'settings', 'activeRun', 'session', 'nextUp', 'chat', 'profile', 'notes', 'cues', 'reviews', 'changes'].map(readKv));
   state = {
     ...Object.fromEntries(STORES.map((s, i) => [s, lists[i]])),
     custom: custom || [], plan: plan || DEFAULT_PLAN, settings: { ...DEFAULT_SETTINGS, ...settings },
     activeRun: activeRun || null, session: session || null, nextUp: nextUp || null, chat: chat || [], profile: profile || {},
+    notes: notes || [], cues: cues || {}, reviews: { queue: [], ...reviews }, changes: changes || [],
   };
   // Die zuerst geschätzten Kettlebell-Stufen durch die richtigen ersetzen, selbst eingetragene bleiben
   if (state.settings.weights.kettlebell?.join() === '12,15,18,21,24') setSettings({ weights: { ...state.settings.weights, kettlebell: DEFAULT_SETTINGS.weights.kettlebell } });
@@ -164,9 +165,13 @@ export const importBackup = async (text) => {
   const custom = [...state.custom.filter((c) => !data.custom.some((d) => d.id === c.id)), ...data.custom];
   const settings = { ...state.settings, ...data.settings }, have = new Set(state.chat.map((m) => `${m.ts}${m.role}`));
   const chat = [...state.chat, ...data.chat.filter((m) => !have.has(`${m.ts}${m.role}`))].sort((a, b) => a.ts - b.ts).slice(-60);
+  const notes = [...state.notes.filter((n) => !data.notes.some((d) => d.id === n.id)), ...data.notes], cues = { ...state.cues };
+  Object.entries(data.cues).forEach(([k, c]) => { if (!(cues[k]?.ts > c.ts)) cues[k] = c; });
   await tx([...STORES, 'kv'], (t) => {
     t.objectStore('kv').put(settings, 'settings');
     t.objectStore('kv').put(chat, 'chat');
+    t.objectStore('kv').put(notes, 'notes');
+    t.objectStore('kv').put(cues, 'cues');
     if (data.nextUp) t.objectStore('kv').put(data.nextUp, 'nextUp');
     STORES.forEach((s) => data[s].forEach((r) => t.objectStore(s).put(r)));
     t.objectStore('kv').put(custom, 'custom');
@@ -175,7 +180,7 @@ export const importBackup = async (text) => {
   });
   const merged = {};
   STORES.forEach((s) => { const ids = new Set(data[s].map((r) => r.id)); merged[s] = [...state[s].filter((r) => !ids.has(r.id)), ...data[s]]; });
-  state = { ...state, ...merged, custom, plan: data.plan || state.plan, profile: data.profile || state.profile, settings, chat, nextUp: data.nextUp || state.nextUp };
+  state = { ...state, ...merged, custom, plan: data.plan || state.plan, profile: data.profile || state.profile, settings, chat, notes, cues, nextUp: data.nextUp || state.nextUp };
   emit();
   return { sets: data.sets.length, runs: data.runs.length, checkins: data.checkins.length, skipped };
 };

@@ -2,12 +2,15 @@ import { useState } from '../vendor/preact.js';
 import { html, I, Body, Art, Thumb, Sheet, LineChart, muscleText, fmtSet } from './ui.js';
 import { CATALOG, MUSCLES, EQUIPMENT, images, musclesOf, usable, gearText } from './catalog.js';
 import { GUIDE, LESSONS } from './guide.js';
-import { get, exercises } from './store.js';
+import { get, exercises, useStore } from './store.js';
+import { saveNote } from './review.js';
+import { fmtMid } from './dates.js';
 import { series } from './stats.js';
 
 // Anleitung, Muskeln, Varianten und eigener Verlauf einer Übung
 export const ExerciseSheet = ({ id, onClose, onSwap, onAll }) => {
-  const [other, setOther] = useState(null);
+  const [other, setOther] = useState(null), [note, setNote] = useState('');
+  useStore();
   const ex = exercises().get(id), g = GUIDE[id], img = images(ex), state = get();
   const s = series(state.sets, ex);
   const family = CATALOG.filter((e) => e.fam === ex.fam && e.id !== id && usable(e, state.settings.equipment));
@@ -18,6 +21,9 @@ export const ExerciseSheet = ({ id, onClose, onSwap, onAll }) => {
     ${g?.n && html`<p class="small mute" style="margin-top:8px">${g.n}</p>`}
     ${g && html`<section class="sec"><h2>So geht es</h2><ol>${g.s.map((x) => html`<li>${x}</li>`)}</ol></section>
     <dl class="sec"><div><dt>Tempo</dt><dd>${g.t}</dd></div><div><dt>Häufiger Fehler</dt><dd>${g.f}</dd></div><div><dt>Umfang</dt><dd>${ex.lo} bis ${ex.hi} ${ex.metric === 'secs' ? 'Sekunden' : 'Wiederholungen'}${ex.side ? ' je Seite' : ''}. Aufhören, wenn noch zwei bis drei saubere gingen.</dd></div><div><dt>Was sie besonders macht</dt><dd>${g.v}</dd></div></dl>`}
+    ${state.cues[id]?.text && html`<div class="cue" style="margin-top:20px"><h3>Dein Coach erinnert dich</h3><p>${state.cues[id].text}</p></div>`}
+    <section class="sec"><h2>Deine Notizen</h2>${[...state.notes].filter((n) => n.ex === id).sort((a, b) => b.ts - a.ts).slice(0, 10).map((n) => html`<div style="border-bottom:1px solid var(--line);padding:10px 0"><p class="small mute">${fmtMid(n.date)}</p><p>${n.text}</p>${n.answer && html`<p class="small" style="margin-top:4px"><b>Coach:</b> ${n.answer}</p>`}</div>`)}
+      <form class="row" style="margin-top:10px;align-items:flex-end" onSubmit=${(e) => { e.preventDefault(); saveNote(id, note); setNote(''); }}><textarea rows="1" style="min-height:48px" aria-label="Neue Notiz" placeholder="Beobachtung oder Frage" value=${note} onInput=${(e) => setNote(e.target.value)}></textarea><button class="btn" disabled=${!note.trim()}>Merken</button></form></section>
     <section class="sec"><h2>Diese Muskeln arbeiten</h2><div class="row" style="margin-top:12px;gap:18px"><${Body} heat=${ex.m} h=${190} /><ul style="list-style:none;padding:0;margin:0" class="small">${musclesOf(ex).map(([k, v]) => html`<li><b>${MUSCLES[k].name}</b><br /><span class="mute">${v >= 1 ? 'Hauptarbeit' : v >= 0.5 ? 'hilft mit' : 'hält stabil'}</span></li>`)}</ul></div></section>
     ${near.length > 0 && html`<section class="sec"><h2>Zu schwer oder zu leicht?</h2>${near.map(([l, v]) => { const e = exercises().get(v); return html`<button class="opt" onClick=${() => setOther(v)}><${Thumb} ex=${e} /><span class="grow">${e.name}<span class="small mute" style="display:block">${l}${e.eq && !usable(e, state.settings.equipment) ? `, braucht ${EQUIPMENT[e.eq]}` : ''}</span></span><span class="mute"><${I} n="next" /></span></button>`; })}</section>`}
     ${ex.fam === 'Liegestütze' && html`<section class="sec"><h2>Varianten im Vergleich</h2>${family.map((e) => html`<button class="opt" style="padding:10px 0" onClick=${() => setOther(e.id)}><${Thumb} ex=${e} /><span class="grow">${e.name}<span class="small mute" style="display:block">${GUIDE[e.id].v}</span></span></button>`)}</section>`}

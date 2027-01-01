@@ -5,6 +5,7 @@ import { Today, Plan, Session } from './views-train.js';
 import { Run, Stats, Coach, Settings } from './views-more.js';
 import { ExerciseSheet } from './views-learn.js';
 import { takeOpen } from './native.js';
+import { watch } from './review.js';
 import { recover, useRun } from './run.js';
 
 const TABS = [['home', 'Heute', 'today'], ['plan', 'Plan', 'plan'], ['run', 'Laufen', 'run'], ['stats', 'Verlauf', 'stats'], ['coach', 'Coach', 'coach']];
@@ -39,7 +40,7 @@ window.konsistenzBack = () => {
 };
 
 const root = document.getElementById('app');
-load().then(() => { recover(); root.textContent = ''; render(html`<${App} />`, root); }).catch((e) => {
+load().then(() => { recover(); watch(); root.textContent = ''; render(html`<${App} />`, root); }).catch((e) => {
   console.error(e);
   root.textContent = `Deine Daten konnten nicht geöffnet werden (${e.message}). Es wurde nichts gelöscht. Bitte lade die App neu.`;
 });

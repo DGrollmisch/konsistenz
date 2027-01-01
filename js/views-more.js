@@ -9,6 +9,7 @@ import { splits, toGpx } from './geo.js';
 import { makeBackup } from './migrate.js';
 import { saveFile, isNative, pinWidget } from './native.js';
 import * as rec from './run.js';
+import { weightsOf } from './plates.js';
 import { assess, proteinTarget } from './coach.js';
 import * as ai from './ai.js';
 import { DayList } from './views-train.js';
@@ -181,6 +182,20 @@ const Weights = ({ kind, label }) => {
   return html`<label class="field">${label}<input placeholder="z. B. 8; 12; 16" value=${v} onInput=${(e) => setV(e.target.value)} onBlur=${save} /></label>`;
 };
 
+// Scheiben und leere Stangen. Daraus ergeben sich die Gewichte, die es wirklich gibt.
+const Plates = () => {
+  const s = useStore().settings, p = { bars: {}, stock: {}, ...s.plates };
+  const val = (v, hi) => { const n = parseFloat(String(v).replace(',', '.')); return n >= 0 && n <= hi ? n : null; };
+  const bar = (k, v) => setSettings({ plates: { ...p, bars: { ...p.bars, [k]: val(v, 50) } } }), stock = (k, v) => setSettings({ plates: { ...p, stock: { ...p.stock, [k]: val(v, 100) } } });
+  const show = (l, ex) => { const w = weightsOf(s, ex); return p.bars[ex.load] > 0 && w.length > 1 && html`<p class="small"><b>${l}:</b> ${w.map((n) => num(n, 2)).join(' · ')} kg</p>`; };
+  const field = (l, v, f) => html`<label class="field grow">${l}<input inputmode="decimal" value=${String(v ?? '').replace('.', ',')} onChange=${(e) => f(e.target.value)} /></label>`;
+  return html`<div class="card stack"><h2>Stangen und Scheiben</h2><p class="small mute">Trag ein, was du hast. Dann schlägt dir der Coach nur Gewichte vor, die du stecken kannst, und sagt dir, welche Scheiben auf jede Seite kommen.</p>
+    <div class="row" style="align-items:flex-end">${field('Leere Hantel in kg, mit Verschlüssen', p.bars.dumbbell, (v) => bar('dumbbell', v))}${s.equipment.includes('barbell') && field('Langhantel leer in kg', p.bars.barbell, (v) => bar('barbell', v))}</div>
+    <p class="small mute">Wie viele Scheiben hast du insgesamt?</p><div class="row">${['1', '1.5', '2', '2.5'].map((k) => field(`${k.replace('.', ',')} kg`, p.stock[k], (v) => stock(k, v)))}</div>
+    <p class="small mute">Scheiben, die nicht fest sitzen, lass weg.</p>
+    ${show('Eine Hantel', { load: 'dumbbell', n: 1 })}${show('Zwei gleiche Hanteln, je', { load: 'dumbbell', n: 2 })}${s.equipment.includes('barbell') && show('Langhantel', { load: 'barbell', n: 1 })}</div>`;
+};
+
 export const Settings = ({ go }) => {
   const state = useStore(), s = state.settings, map = exercises();
   const [key, setKey] = useState(ai.getKey()), [add, setAdd] = useState(false), [look, setLook] = useState(null);
@@ -192,7 +207,8 @@ export const Settings = ({ go }) => {
     <div class="card stack"><h2>Training</h2><label class="field">Trainings pro Woche<select value=${s.goal} onChange=${(e) => setSettings({ goal: +e.target.value })}>${[1, 2, 3, 4, 5, 6].map((n) => html`<option value=${n}>${n}</option>`)}</select></label>
       <label class="field">Pause zwischen Sätzen<select value=${s.rest} onChange=${(e) => setSettings({ rest: +e.target.value })}>${[45, 60, 75, 90, 120, 180].map((n) => html`<option value=${n}>${n} Sekunden</option>`)}</select></label>
       <div class="field">Das habe ich zu Hause${Object.entries(EQUIPMENT).map(([k, l]) => html`<label class="row" style="min-height:40px;color:var(--ink);font-size:16px"><input type="checkbox" style="width:20px;height:20px;accent-color:var(--red)" checked=${s.equipment.includes(k)} onChange=${(e) => setSettings({ equipment: e.target.checked ? [...s.equipment, k] : s.equipment.filter((q) => q !== k) })} />${l}</label>`)}</div>
-      <${Weights} kind="dumbbell" label="Mögliche Gewichte je Hantel in kg" /><${Weights} kind="kettlebell" label="Meine Kettlebells in kg" /></div>
+      ${!(s.plates?.bars?.dumbbell > 0) && html`<${Weights} kind="dumbbell" label="Mögliche Gewichte je Hantel in kg" />`}<${Weights} kind="kettlebell" label="Meine Kettlebells in kg" /></div>
+    ${(s.equipment.includes('dumbbell') || s.equipment.includes('barbell')) && html`<${Plates} />`}
     <div class="card"><h2>Übungen im Schnelleintrag und Widget</h2>${s.favs.filter((id) => map.has(id)).map((id, i) => html`<div class="row" style="gap:2px"><span class="grow">${map.get(id).name}</span>${i > 0 && html`<button class="step" aria-label="Nach oben" onClick=${() => fav(s.favs.indexOf(id))}><${I} n="lift" /></button>`}${s.favs.length > 1 && html`<button class="step" aria-label="Entfernen" onClick=${() => setSettings({ favs: s.favs.filter((f) => f !== id) })}><${I} n="close" /></button>`}</div>`)}<button class="btn wide" style="margin-top:10px" onClick=${() => setAdd(true)}>Übung hinzufügen</button></div>
     <div class="card stack"><h2>Claude</h2><label class="field">API-Schlüssel<input type="password" autocomplete="off" placeholder="sk-ant-…" value=${key} onInput=${(e) => setKey(e.target.value)} /></label><button class="btn main" onClick=${() => { ai.setKey(key.trim()); toast(key.trim() ? 'Schlüssel gespeichert' : 'Schlüssel entfernt'); }}>Schlüssel speichern</button>
       <label class="field">Modell<select value=${s.model} onChange=${(e) => setSettings({ model: e.target.value })}>${ai.MODELS.map(([v, l]) => html`<option value=${v}>${l}</option>`)}</select></label><label class="row small" style="min-height:44px"><input type="checkbox" style="width:20px;height:20px;accent-color:var(--red)" checked=${s.autoReview !== false} onChange=${(e) => setSettings({ autoReview: e.target.checked })} />Nach jedem Training automatisch auswerten und den Plan anpassen</label><p class="small mute">Der Schlüssel bleibt auf diesem Gerät und ist in keiner Sicherung enthalten.</p></div>
@@ -200,6 +216,6 @@ export const Settings = ({ go }) => {
       <button class="btn main" onClick=${() => saveFile(`konsistenz_${dateKey()}.json`, 'application/json', makeBackup(state))}>Sicherung speichern</button>
       <p class="small mute">Enthält alles: Verlauf, Plan, nächste Einheit, Gespräch mit dem Coach, Profil und Einstellungen. Nur den API-Schlüssel nicht.</p>
       <label class="field">Sicherung einlesen (ergänzt, löscht nichts)<input type="file" accept=".json,application/json" onChange=${imp} /></label></div>
-    <p class="small mute" style="text-align:center;margin-top:20px">Konsistenz 4.6. Zeichnungen: Bryl Lim, <a href="https://github.com/bryllim/workout-guide" target="_blank" rel="noopener">Workout Guide</a>, teils nach Everkinetic, bearbeitet, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Muskelfigur: Hicham Elabbassi, MIT.</p>
+    <p class="small mute" style="text-align:center;margin-top:20px">Konsistenz 4.7. Zeichnungen: Bryl Lim, <a href="https://github.com/bryllim/workout-guide" target="_blank" rel="noopener">Workout Guide</a>, teils nach Everkinetic, bearbeitet, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Muskelfigur: Hicham Elabbassi, MIT.</p>
     ${look && html`<${ExerciseSheet} id=${look} onClose=${() => setLook(null)} />`}${add && html`<${Picker} onInfo=${setLook} onClose=${() => setAdd(false)} onPick=${(id) => { if (!s.favs.includes(id)) setSettings({ favs: [...s.favs, id] }); setAdd(false); }} />`}</div>`;
 };

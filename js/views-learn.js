@@ -17,7 +17,7 @@ export const ExerciseSheet = ({ id, onClose, onSwap, onAll }) => {
   const near = [['Leichter', ex.down], ['Schwerer', ex.up]].filter(([, v]) => v);
   return html`<${Sheet} title=${ex.name} onClose=${onClose}>
     ${img.length > 0 && html`<div class=${img.length > 1 ? 'arts' : ''} style="margin-top:10px">${img.map((src, i) => html`<figure style="margin:0;text-align:center" class="small mute"><div style="max-width:200px;margin:0 auto;color:var(--ink)"><${Art} src=${src} /></div>${img.length > 1 ? (i ? 'Ende' : 'Start') : 'Halten'}</figure>`)}</div>`}
-    ${ex.load && html`<p style="margin-top:12px"><b>Du brauchst ${gearText(ex)}.</b> ${ex.n === 2 ? 'Alle Gewichte in der App gelten je Hantel.' : ex.side ? 'Erst die eine Seite, dann die andere.' : ''}</p>`}
+    ${ex.load && html`<p style="margin-top:12px"><b>Du brauchst ${ex.load === 'barbell' ? 'die Langhantel' : gearText(ex)}.</b> ${ex.n === 2 ? 'Alle Gewichte in der App gelten je Hantel.' : ex.side ? 'Erst die eine Seite, dann die andere.' : ''}</p>`}
     ${g?.n && html`<p class="small mute" style="margin-top:8px">${g.n}</p>`}
     ${g && html`<section class="sec"><h2>So geht es</h2><ol>${g.s.map((x) => html`<li>${x}</li>`)}</ol></section>
     <dl class="sec"><div><dt>Tempo</dt><dd>${g.t}</dd></div><div><dt>Häufiger Fehler</dt><dd>${g.f}</dd></div><div><dt>Umfang</dt><dd>${ex.lo} bis ${ex.hi} ${ex.metric === 'secs' ? 'Sekunden' : 'Wiederholungen'}${ex.side ? ' je Seite' : ''}. Aufhören, wenn noch zwei bis drei saubere gingen.</dd></div><div><dt>Was sie besonders macht</dt><dd>${g.v}</dd></div></dl>`}

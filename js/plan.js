@@ -1,4 +1,5 @@
 // Trainingsplan und Coach-Logik ohne KI. Begründung: docs/STRATEGIE.md
+import { weightsOf } from './plates.js';
 import { CATALOG, musclesOf, MUSCLES, usable, gearText } from './catalog.js';
 
 // Einstieg mit zwei Sätzen pro Übung. Der Coach baut nach jeder gut verkrafteten Einheit aus (adaptPlan).
@@ -53,7 +54,9 @@ const keyOf = (ex) => (ex.metric === 'secs' ? 'secs' : 'reps');
 const GENTLE = new Set(['db_reversefly', 'db_lateral', 'db_kickback']);
 export const startWeight = (ex, weights = []) => {
   if (!ex.load) return 0;
-  const want = ex.load === 'kettlebell' ? 8 : GENTLE.has(ex.id) ? 2 : 5;
+  // Gewicht der verbundenen Stange unbekannt: nichts erfinden
+  if (ex.load === 'barbell' && !weights.length) return null;
+  const want = ex.load === 'barbell' ? 10 : ex.load === 'kettlebell' ? 8 : GENTLE.has(ex.id) ? 2 : 5;
   return weights.length ? Math.max(Math.min(...weights), ...weights.filter((w) => w <= want)) : want;
 };
 
@@ -124,7 +127,7 @@ export const estimateMinutes = (workout, exMap) =>
 
 // Nach dem Training: Einheit für das nächste Mal anpassen und jede Änderung begründen.
 // items: Übungen der gemachten Einheit, setsOf(i): deren Sätze, perWeek: aktuelle Wochensätze pro Muskel
-export const adaptWorkout = (workout, items, setsOf, exMap, { weights, equipment, perWeek }) => {
+export const adaptWorkout = (workout, items, setsOf, exMap, { settings, perWeek }) => {
   const changes = [];
   let easy = 0, hard = 0, rated = 0;
   const next = workout.items.map((it) => ({ ...it }));
@@ -134,7 +137,7 @@ export const adaptWorkout = (workout, items, setsOf, exMap, { weights, equipment
     const feel = [...sets].reverse().find((s) => s.feel)?.feel;
     if (feel) { rated++; if (feel === 'leicht') easy++; if (feel === 'schwer') hard++; }
     const slot = next.findIndex((n) => n.ex === it.ex);
-    const t = nextTarget(ex, sets, ex.load ? weights[ex.load] : [], equipment);
+    const t = nextTarget(ex, sets, weightsOf(settings, ex), settings.equipment);
     if (t.swap && slot >= 0 && !next.some((n) => n.ex === t.swap)) {
       next[slot] = { ex: t.swap, sets: next[slot].sets, ...(next[slot].rest ? { rest: next[slot].rest } : {}) };
       changes.push(`${exMap.get(t.swap).name} statt ${ex.name}. ${t.why}.`);

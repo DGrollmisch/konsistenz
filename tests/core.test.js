@@ -73,7 +73,7 @@ test('Rückmeldung steuert die nächste Vorgabe', () => {
 });
 
 test('Coach passt die Einheit an', () => {
-  const plan = DEFAULT_PLAN[0], opt = { weights: { dumbbell: [4, 6], kettlebell: [12] }, equipment: ['dumbbell', 'kettlebell'], perWeek: {} };
+  const plan = DEFAULT_PLAN[0], opt = { settings: { weights: { dumbbell: [4, 6], kettlebell: [12] }, equipment: ['dumbbell', 'kettlebell'] }, perWeek: {} };
   const run = (feel, reps = 10) => adaptWorkout(plan, plan.items, (i) => Array.from({ length: 2 }, () => ({ reps, secs: 40, kg: 4, feel })), ex, opt);
   const sum = (w) => w.items.reduce((a, i) => a + i.sets, 0);
   assert.equal(sum(run('passt').workout), sum(plan) + 1);
@@ -374,4 +374,29 @@ test('Sicherung enthält Notizen und Hinweise', () => {
   const s = mkState([], { notes: [{ id: 'n', ts: 1, date: '2026-06-10', ex: 'pushup', session: null, text: 'Hände enger' }], cues: { pushup: { ts: 2, by: 'claude', text: 'x' }, weg: { ts: 2, text: 'x' } } });
   const { data } = parseBackup(makeBackup(s));
   assert.equal(data.notes.length, 1); assert.deepEqual(Object.keys(data.cues), ['pushup']);
+});
+
+test('Scheibenrechner: nur steckbare Gewichte', async () => {
+  const { loads, weightsOf, platesText } = await import('../js/plates.js');
+  // Beispielwerte, nicht die echte Ausstattung
+  const one = loads(2, { 1: 4, 1.5: 4, 2.5: 4 }, 1), two = loads(2, { 1: 4, 1.5: 4, 2.5: 4 }, 2);
+  assert.deepEqual([...two.keys()], [2, 4, 5, 7, 9, 10, 12]);
+  assert.ok(one.has(22) && !two.has(22));
+  assert.deepEqual(one.get(7), [2.5]); assert.deepEqual(two.get(7), [2.5], 'eine Scheibe statt 1 + 1,5');
+  assert.equal(loads(2, { 1: 3 }, 1).size, 2, 'einzelne Scheibe ohne Gegenstück zählt nicht');
+  const s = { weights: { dumbbell: [2, 3], kettlebell: [12] }, plates: { bars: { dumbbell: 2 }, stock: { 1: 4, 2.5: 4 } } };
+  assert.deepEqual(weightsOf(s, ex.get('db_rdl')), [2, 4, 7, 9]);
+  assert.deepEqual(weightsOf(s, ex.get('bb_rdl')), [], 'ohne Stangengewicht keine Langhantelgewichte');
+  assert.equal(platesText(s, ex.get('db_rdl'), 9), 'je Seite 2,5 + 1 kg');
+  assert.deepEqual(weightsOf({ weights: s.weights }, ex.get('db_row')), [2, 3]);
+  assert.equal(nextTarget(ex.get('bb_row'), []).kg, null);
+  assert.equal(nextTarget(ex.get('db_rdl'), [{ reps: 12, kg: 4 }], weightsOf(s, ex.get('db_rdl'))).kg, 7);
+});
+
+test('Vorgabe wird auf ein steckbares Gewicht gesetzt', () => {
+  const s = mkState(training(dateKey(), [['db_curl', 10, 11]]), { settings: { goal: 3, equipment: ['dumbbell'], weights: { dumbbell: [], kettlebell: [] }, plates: { bars: { dumbbell: 2 }, stock: { 1: 4, 2.5: 4 } } } });
+  assert.equal(co.targetOf(s, ex.get('db_curl'), { ex: 'db_curl' }).kg, 9);
+  assert.equal(co.targetOf(s, ex.get('db_press'), { ex: 'db_press', value: 8, kg: 6 }).kg, 4);
+  const b = parseBackup(makeBackup(s)).data.settings;
+  assert.deepEqual(b.plates, s.settings.plates);
 });

@@ -4,6 +4,7 @@ import { MUSCLES, musclesOf, gearText, usable } from './catalog.js';
 import { blocks, volumeByGroup, series, gains, inRange, muscleLoad, activeDays, lastDaySets } from './stats.js';
 import { nextWorkout, nextTarget, prescribed, badForm, reasonText, FEEL } from './plan.js';
 import { GUIDE } from './guide.js';
+import { weightsOf } from './plates.js';
 import { dateKey, addDays, daysBetween } from './dates.js';
 
 const REST_DAYS = 2; // ab so vielen Tagen gilt ein geforderter Muskel als erholt
@@ -64,12 +65,16 @@ export const easeIn = (target, ex, gapDays, weights = []) => {
   return { value: long || target.kg ? Math.min(target.value, ex.lo) : Math.max(1, Math.round(target.value * 0.8)), kg: lighter, why: `Nach ${gapDays} Tagen Pause leichter einsteigen` };
 };
 
+const clampKg = (kg, weights) => (weights.length ? Math.max(Math.min(...weights), ...weights.filter((w) => w <= kg)) : kg);
+
 // Vorgabe für eine Übung im Plan: erst die des Coachs, sonst aus der letzten Leistung
 export const targetOf = (state, ex, item, skipSession = null, today = dateKey()) => {
   const sets = skipSession ? state.sets.filter((s) => s.session !== skipSession) : state.sets;
-  if (prescribed(item, sets)) return { value: item.value, kg: item.kg ?? null, why: item.why || 'Vom Coach geplant' };
-  const last = lastDaySets(sets, ex.id), weights = ex.load ? state.settings.weights[ex.load] || [] : [];
-  return easeIn(nextTarget(ex, last, weights, state.settings.equipment), ex, last.length ? daysBetween(last[0].date, today) : null, weights);
+  const last = lastDaySets(sets, ex.id), weights = weightsOf(state.settings, ex);
+  // Ein Gewicht, das sich nicht stecken lässt, wird auf das nächstleichtere gesetzt
+  const fit = (t) => (t.kg ? { ...t, kg: clampKg(t.kg, weights) } : t);
+  if (prescribed(item, sets)) return fit({ value: item.value, kg: item.kg ?? null, why: item.why || 'Vom Coach geplant' });
+  return fit(easeIn(nextTarget(ex, last, weights, state.settings.equipment), ex, last.length ? daysBetween(last[0].date, today) : null, weights));
 };
 
 // Erinnerung fürs nächste Mal aus Rückmeldung und Notiz, ohne KI
@@ -84,7 +89,6 @@ export const appCue = (ex, sets, note) => {
   return out.join(' ');
 };
 
-const clampKg = (kg, weights) => (weights.length ? Math.max(Math.min(...weights), ...weights.filter((w) => w <= kg)) : kg);
 // Claude ändert den Plan ohne Rückfrage. Deshalb gelten hier engere Grenzen als bei einem Vorschlag:
 // höchstens ein Gewichtsschritt, ein Satz mehr, nichts steigern bei Schmerz oder unsauberer Technik, keine überlange Einheit.
 export const guardPlan = (state, exMap, units) => state.plan.map((old) => {
@@ -93,12 +97,12 @@ export const guardPlan = (state, exMap, units) => state.plan.map((old) => {
   const seen = new Set(), at = Date.now();
   let items = u.items.filter((i) => { const ex = exMap.get(i.ex); if (!ex || !usable(ex, state.settings.equipment) || seen.has(i.ex)) return false; seen.add(i.ex); return true; }).map((i) => {
     const ex = exMap.get(i.ex), last = lastDaySets(state.sets, ex.id), rule = targetOf(state, ex, { ex: i.ex }), was = old.items.find((o) => o.ex === i.ex);
-    const weights = ex.load ? state.settings.weights[ex.load] || [] : [], lastKg = Math.max(0, ...last.map((s) => s.kg || 0));
+    const weights = weightsOf(state.settings, ex), lastKg = Math.max(0, ...last.map((s) => s.kg || 0));
     const hold = last.some((s) => badForm(s) || s.because?.includes('schmerz'));
     const oneUp = weights.filter((w) => w > lastKg).sort((a, b) => a - b)[0] ?? lastKg;
-    const maxKg = !ex.load ? null : !lastKg ? rule.kg : hold ? Math.min(lastKg, rule.kg ?? lastKg) : Math.max(rule.kg || 0, lastKg, oneUp);
+    const maxKg = !ex.load || (!lastKg && !rule.kg) ? null : !lastKg ? rule.kg : hold ? Math.min(lastKg, rule.kg ?? lastKg) : Math.max(rule.kg || 0, lastKg, oneUp);
     const inc = ex.metric === 'secs' ? 10 : 2;
-    return { ex: i.ex, sets: Math.max(1, Math.min(i.sets, was ? was.sets + 1 : 3, 5)), value: Math.max(1, Math.min(i.value, hold ? rule.value : Math.max(rule.value + inc, ex.lo))), kg: ex.load ? clampKg(Math.min(i.kg || rule.kg || 0, maxKg || Infinity), weights) || null : null, rest: i.rest, why: i.why, at };
+    return { ex: i.ex, sets: Math.max(1, Math.min(i.sets, was ? was.sets + 1 : 3, 5)), value: Math.max(1, Math.min(i.value, hold ? rule.value : Math.max(rule.value + inc, ex.lo))), kg: maxKg ? clampKg(Math.min(i.kg || rule.kg || 0, maxKg || Infinity), weights) || null : null, rest: i.rest, why: i.why, at };
   });
   if (items.length < 3) return old;
   const minutes = (l) => l.reduce((n, i) => n + i.sets * (exMap.get(i.ex).side ? 115 : 100), 0) / 60;

@@ -3,6 +3,7 @@ import { MUSCLES, usable, musclesOf, gearText } from './catalog.js';
 import { aiSummary, scores } from './stats.js';
 import { reasonText } from './plan.js';
 import { coachBrief, profileBrief, targetOf } from './coach.js';
+import { weightsOf } from './plates.js';
 import { okPlan } from './migrate.js';
 import { dateKey, addDays } from './dates.js';
 
@@ -49,10 +50,11 @@ const COACH = `Du bist ein erfahrener, nüchterner Krafttrainer und duzt. Ziel: 
 Grundsätze: rund 10 Sätze pro Muskelgruppe und Woche als Ziel, mindestens zweimal pro Woche jede Gruppe, Ziehen mindestens so viel wie Drücken, doppelte Steigerung (erst Wiederholungen, dann Gewicht).
 Denke wie ein Personal Trainer, der die letzten Wochen kennt: Wie lange ist das letzte Training her, welche Muskeln waren dran und sind noch nicht erholt, wie verläuft die Leistung, wo steckt ein Plateau und woran liegt es wahrscheinlich? "trainer_befund" enthält diese Punkte bereits berechnet. Plane keine Hauptübung für Muskeln, die noch nicht erholt sind, und steige nach längerer Pause leichter ein. Bei einem Plateau nenne eine Ursache, die zu den Daten passt, und genau eine Änderung.\nBeurteile ehrlich Leistung und Konsistenz: lobe nur, was die Daten zeigen, und benenne, was fehlt. Die Rückmeldungen leicht, passt und schwer sind wichtig für die nächste Belastung. Übungen vier bis sechs Wochen beibehalten, damit Fortschritt messbar bleibt.\nAlle kg-Angaben gelten je Hantel oder Kettlebell, nie zusammen. Sag in Antworten immer, ob eine oder zwei Hanteln gemeint sind, etwa "2 Hanteln, je 8 kg".
 Die Rückmeldung bedeutet: leicht = noch 4 oder mehr saubere Wiederholungen möglich, passt = noch 2 bis 3, schwer = höchstens noch 1, Vorgabe verfehlt oder Technik unsauber. Auf Zeit: leicht = 15 Sekunden mehr locker möglich, schwer = vorher abgebrochen. "ziel" ist die Vorgabe, "wert" das Geschaffte. Betrachte beides zusammen mit Grund, Technik und Notiz. Technikfehler sind unabhängig vom Gefühl: leicht mit Schwung oder halbem Weg ist kein Grund zu steigern.
+Die Langhantel entsteht durch Verschrauben der beiden Hanteln, Umbauen kostet Zeit: Langhantel-Übungen in einer Einheit direkt hintereinander legen und nur vorschlagen, wenn sie einen klaren Vorteil haben. Ist ihre Gewichtsliste leer, ist das Stangengewicht unbekannt, dann kg null.
 Beschwerden gehen vor: Meide passende Übungen und biete eine Alternative. Alter und Größe sind nur Hintergrund, die tatsächliche Leistung zählt mehr. Aus dem Alter allein leitest du keine Einschränkung ab.
 Stütze dich nur auf die Daten. Wenn sie für eine Aussage zu dünn sind, sag das. Keine Diagnosen. Bei Schmerzen, die bleiben oder ausstrahlen, an Arzt oder Physiotherapie verweisen. Schreibe kurz und klar, ohne Floskeln und ohne Markdown.`;
 
-const context = (state, exMap, from, to) => JSON.stringify({ heute: dateKey(), person: profileBrief(state), trainingsziel_pro_woche: state.settings.goal, vorhandene_gewichte: state.settings.weights, plan: state.plan, geraete: state.settings.equipment, trainer_befund: coachBrief(state, exMap), kennzahlen_0_bis_100: scores(state, exMap), muskeln: Object.fromEntries(Object.entries(MUSCLES).map(([k, g]) => [k, `${g.name}, Ziel ${g.target} Sätze`])), daten: aiSummary(state, exMap, from, to) });
+const context = (state, exMap, from, to) => JSON.stringify({ heute: dateKey(), person: profileBrief(state), trainingsziel_pro_woche: state.settings.goal, vorhandene_gewichte: { eine_hantel: weightsOf(state.settings, { load: 'dumbbell', n: 1 }), zwei_hanteln_je: weightsOf(state.settings, { load: 'dumbbell', n: 2 }), kettlebell: weightsOf(state.settings, { load: 'kettlebell' }), ...(state.settings.equipment.includes('barbell') ? { langhantel: weightsOf(state.settings, { load: 'barbell' }) } : {}) }, plan: state.plan, geraete: state.settings.equipment, trainer_befund: coachBrief(state, exMap), kennzahlen_0_bis_100: scores(state, exMap), muskeln: Object.fromEntries(Object.entries(MUSCLES).map(([k, g]) => [k, `${g.name}, Ziel ${g.target} Sätze`])), daten: aiSummary(state, exMap, from, to) });
 
 export const analyse = async (state, exMap, from, to) => {
   const ids = [...new Set(state.sets.filter((s) => s.date >= from && s.date <= to).map((s) => s.ex))].filter((id) => exMap.has(id));
@@ -67,9 +69,9 @@ export const analyse = async (state, exMap, from, to) => {
 // Vorgeschlagene Mengen begrenzen: bekannte Übungen, sinnvolle Zahlen, vorhandene Gewichte, höchstens das Anderthalbfache des Bisherigen
 const cleanItems = (list, exMap, state) => list.filter((e) => exMap.has(e.ex) && e.saetze >= 1 && e.saetze <= 6 && e.wert >= 1 && e.wert <= 180).slice(0, 9).map((e) => {
   const ex = exMap.get(e.ex), best = Math.max(0, ...state.sets.filter((s) => s.ex === e.ex).map((s) => s.kg || 0));
-  const own = ex.load ? state.settings.weights[ex.load] || [] : [];
+  const own = weightsOf(state.settings, ex);
   // Ohne Erfahrungswert bleibt es beim leichten Einstieg
-  let kg = ex.load && e.kg > 0 ? (best ? Math.min(e.kg, best * 1.5) : Math.min(e.kg, ex.load === 'kettlebell' ? 12 : 8)) : null;
+  let kg = ex.load && e.kg > 0 ? (best ? Math.min(e.kg, best * 1.5) : Math.min(e.kg, ex.load === 'kettlebell' ? 12 : ex.load === 'barbell' ? (own.length ? 10 : 0) : 8)) || null : null;
   if (kg && own.length) kg = Math.max(...own.filter((w) => w <= kg), Math.min(...own));
   return { ex: e.ex, sets: e.saetze, value: e.wert, kg, rest: Math.min(240, Math.max(20, e.pause || state.settings.rest)), why: e.warum };
 });

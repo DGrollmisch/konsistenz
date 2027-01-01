@@ -122,6 +122,8 @@ const cleanSettings = (s) => {
   if (strs(s.favs) && s.favs.length) o.favs = s.favs;
   if (strs(s.equipment)) o.equipment = s.equipment;
   if (nums(s.weights?.dumbbell) && nums(s.weights?.kettlebell)) o.weights = { dumbbell: s.weights.dumbbell, kettlebell: s.weights.kettlebell };
+  const p = s.plates, ok = (o2, hi) => o2 && typeof o2 === 'object' && Object.values(o2).every((n) => n === null || (typeof n === 'number' && n >= 0 && n <= hi));
+  if (p && ok(p.bars, 50) && ok(p.stock, 100)) o.plates = { bars: p.bars, stock: p.stock };
   if (/^claude-[a-z0-9-]+$/.test(s.model || '')) o.model = s.model;
   if (typeof s.autoReview === 'boolean') o.autoReview = s.autoReview;
   if (typeof s.waist === 'boolean') o.waist = s.waist;

@@ -1,7 +1,7 @@
 // Übungskatalog. Jede Variante ist eine eigene Übung, damit Verläufe vergleichbar bleiben.
 // m: Muskeln mit Anteil pro Satz (1 = Hauptarbeit, 0.5 = hilft mit, 0.25 = hält stabil)
 // n: Anzahl der Hanteln oder Kettlebells. kg gilt immer für EIN Gerät, nie für beide zusammen.
-// eq: Gerät   load: 'dumbbell' | 'kettlebell', wenn ein Gewicht notiert wird   up/down: schwerere/leichtere Variante
+// eq: Gerät   load: 'dumbbell' | 'barbell' | 'kettlebell', wenn ein Gewicht notiert wird   up/down: schwerere/leichtere Variante
 // target: Ziel-Sätze pro Woche. Praktische Setzung rund um die etwa 10 Sätze aus der ACSM-Empfehlung.
 export const MUSCLES = {
   brust: { name: 'Brust', target: 10, view: 'front' },
@@ -21,14 +21,14 @@ export const MUSCLES = {
   waden: { name: 'Waden', target: 6, view: 'back' },
 };
 
-export const EQUIPMENT = { dumbbell: 'Hanteln', kettlebell: 'Kettlebell', band: 'Bänder', bar: 'Klimmzugstange' };
+export const EQUIPMENT = { dumbbell: 'Hanteln', barbell: 'Langhantel (aus den Hanteln verbunden)', kettlebell: 'Kettlebell', band: 'Bänder', bar: 'Klimmzugstange' };
 
 const x = (id, name, fam, eq, m, lo, hi, extra = {}) =>
-  ({ id, name, fam, eq, load: eq === 'dumbbell' || eq === 'kettlebell' ? eq : null, m, lo, hi, n: 1, metric: 'reps', side: false, ...extra });
+  ({ id, name, fam, eq, load: ['dumbbell', 'barbell', 'kettlebell'].includes(eq) ? eq : null, m, lo, hi, n: 1, metric: 'reps', side: false, ...extra });
 const T = { metric: 'secs' };
 const S = { side: true };
-const P = 'Liegestütze', H = 'Hanteln', K = 'Kettlebell', R = 'Rücken ohne Gerät', B = 'Bauch und Rumpf', L = 'Beine ohne Gerät', G = 'Bänder';
-export const FAMILIES = [P, H, K, R, B, L, G, 'Eigene'];
+const P = 'Liegestütze', H = 'Hanteln', LH = 'Langhantel', K = 'Kettlebell', R = 'Rücken ohne Gerät', B = 'Bauch und Rumpf', L = 'Beine ohne Gerät', G = 'Bänder';
+export const FAMILIES = [P, H, LH, K, R, B, L, G, 'Eigene'];
 
 export const CATALOG = [
   x('pushup_incline', 'Liegestütze erhöht', P, null, { brust: 1, trizeps: 0.5, schulter_v: 0.5, bauch: 0.25 }, 8, 20, { up: 'pushup' }),
@@ -58,6 +58,12 @@ export const CATALOG = [
   x('db_split', 'Bulgarische Kniebeuge', H, 'dumbbell', { quadrizeps: 1, gesaess: 1, beinbeuger: 0.25 }, 6, 12, { ...S, n: 2, down: 'db_lunge' }),
   x('db_shrug', 'Schulterheben', H, 'dumbbell', { trapez: 1, unterarme: 0.5 }, 10, 15, { n: 2 }),
   x('db_renegade', 'Rudern im Liegestütz', H, 'dumbbell', { ruecken_o: 1, bauch_s: 0.5, bauch: 0.5, bizeps: 0.5 }, 6, 10, { ...S, n: 2, down: 'db_row' }),
+
+  // Aus zwei Hanteln verschraubt. Nur Übungen, bei denen eine gelöste Verbindung nicht über Kopf oder Brust gefährlich wird.
+  x('bb_row', 'Rudern mit Langhantel', LH, 'barbell', { ruecken_o: 1, bizeps: 0.5, schulter_h: 0.5, trapez: 0.5, ruecken_u: 0.5 }, 8, 12, { down: 'db_row' }),
+  x('bb_rdl', 'Rumänisches Kreuzheben mit Langhantel', LH, 'barbell', { beinbeuger: 1, gesaess: 1, ruecken_u: 0.5, unterarme: 0.25 }, 8, 12, { down: 'db_rdl' }),
+  x('bb_bridge', 'Beckenheben mit Langhantel', LH, 'barbell', { gesaess: 1, beinbeuger: 0.5 }, 8, 15, { down: 'bridge' }),
+  x('bb_curl', 'Bizeps-Curls mit Langhantel', LH, 'barbell', { bizeps: 1, unterarme: 0.5 }, 8, 12, { down: 'db_curl' }),
 
   x('kb_swing', 'Kettlebell Swings', K, 'kettlebell', { gesaess: 1, beinbeuger: 1, ruecken_u: 0.5, unterarme: 0.25 }, 12, 20),
   x('kb_goblet', 'Goblet Squat', K, 'kettlebell', { quadrizeps: 1, gesaess: 0.5, bauch: 0.25 }, 8, 15, { down: 'squat', up: 'db_split' }),
@@ -106,7 +112,7 @@ const fmtKg = (kg) => String(Math.round(kg * 100) / 100).replace('.', ',');
 export const gearText = (ex, kg = null) => {
   if (!ex?.load) return '';
   const two = ex.n === 2;
-  const what = ex.load === 'kettlebell' ? (two ? '2 Kettlebells' : '1 Kettlebell') : two ? '2 Hanteln' : '1 Hantel';
+  const what = ex.load === 'barbell' ? 'Langhantel' : ex.load === 'kettlebell' ? (two ? '2 Kettlebells' : '1 Kettlebell') : two ? '2 Hanteln' : '1 Hantel';
   return kg ? `${what}, ${two ? 'je ' : ''}${fmtKg(kg)} kg` : what;
 };
 export const kgShort = (ex, kg) => (kg ? `${ex?.n === 2 ? '2 × ' : ''}${fmtKg(kg)} kg` : '');

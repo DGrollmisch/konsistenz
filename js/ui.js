@@ -69,7 +69,7 @@ export const Picker = ({ title = 'Übung wählen', onPick, onClose, onInfo }) =>
       <label class="field">Name<input value=${neu.name} onInput=${(e) => setNeu({ ...neu, name: e.target.value })} /></label>
       <label class="field">Hauptmuskel<select value=${neu.group} onChange=${(e) => setNeu({ ...neu, group: e.target.value })}>${Object.entries(MUSCLES).map(([k, g]) => html`<option value=${k}>${g.name}</option>`)}</select></label>
       <label class="field">Gezählt wird<select value=${neu.metric} onChange=${(e) => setNeu({ ...neu, metric: e.target.value })}><option value="reps">Wiederholungen</option><option value="secs">Sekunden</option></select></label>
-      <label class="field">Gewicht<select value=${neu.load} onChange=${(e) => setNeu({ ...neu, load: e.target.value })}><option value="">ohne</option><option value="dumbbell">eine Hantel</option><option value="dumbbell2">zwei Hanteln</option><option value="kettlebell">Kettlebell</option></select></label>
+      <label class="field">Gewicht<select value=${neu.load} onChange=${(e) => setNeu({ ...neu, load: e.target.value })}><option value="">ohne</option><option value="dumbbell">eine Hantel</option><option value="dumbbell2">zwei Hanteln</option><option value="barbell">Langhantel</option><option value="kettlebell">Kettlebell</option></select></label>
       <button class="btn main" onClick=${save}>Übung anlegen</button>`
     : html`<button class="btn" onClick=${() => setNeu({ name: q, group: 'brust', metric: 'reps', load: '' })}>Eigene Übung anlegen</button>`}</div>
   <//>`;

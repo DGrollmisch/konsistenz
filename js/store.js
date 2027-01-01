@@ -3,6 +3,7 @@ import { useState, useEffect } from '../vendor/preact.js';
 import { STORES, empty, migrateV2, parseBackup } from './migrate.js';
 import { DEFAULT_PLAN, startWeight } from './plan.js';
 import { byId } from './catalog.js';
+import { weightsOf } from './plates.js';
 import { dateKey } from './dates.js';
 import { valueOf } from './stats.js';
 import * as native from './native.js';
@@ -133,8 +134,8 @@ export const drainWidget = async () => {
 };
 
 export const lastSet = (exId) => state.sets.reduce((m, s) => (s.ex === exId && (!m || s.ts > m.ts) ? s : m), null);
-export const startKg = (ex) => startWeight(ex, weightsFor(ex));
-export const weightsFor = (ex) => (ex?.load ? state.settings.weights[ex.load] || [] : []);
+export const startKg = (ex) => startWeight(ex, weightsFor(ex)) ?? 0;
+export const weightsFor = (ex) => weightsOf(state.settings, ex);
 
 let timer;
 function schedulePublish() {

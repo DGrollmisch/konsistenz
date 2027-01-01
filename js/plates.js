@@ -11,17 +11,19 @@ export const loads = (bar, stock, bars = 1) => {
     sums.forEach((list, s) => { for (let i = 1; i <= Math.min(n, 10); i++) { const t = r2(s + i * kg), l = [...list, ...Array(i).fill(kg)]; if (!next.has(t) || next.get(t).length > l.length) next.set(t, l); } });
     sums = next;
   });
-  return new Map([...sums].map(([s, l]) => [r2(bar + 2 * s), l]).sort((a, b) => a[0] - b[0]));
+  return new Map([...sums].map(([s, l]) => [r2(bar + 2 * s), l]).filter(([t]) => t > 0).sort((a, b) => a[0] - b[0]));
 };
 
 const cache = new WeakMap();
 const table = (settings, load, n) => {
   const p = settings.plates, bar = p?.bars?.[load];
-  if (!p || !(bar > 0) || !Object.values(p.stock || {}).some((c) => c > 0)) return null;
+  if (!p || typeof bar !== 'number' || !Object.values(p.stock || {}).some((c) => c > 0)) return null;
   if (!cache.has(p)) cache.set(p, {});
   const c = cache.get(p), k = `${load}${n}`;
   return (c[k] ??= loads(bar, p.stock, n));
 };
+
+export const hasPlates = (settings, load) => !!table(settings, load, 1);
 
 // Mögliche Gewichte je Gerät für eine Übung. Ohne Angaben zu den Scheiben gilt die Liste aus den Einstellungen.
 export const weightsOf = (settings, ex) => {

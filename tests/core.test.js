@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CATALOG, LEGACY_IDS, MUSCLES, byId, images, gearText } from '../js/catalog.js';
-import { DEFAULT_PLAN, SNACKS, nextTarget, nextWorkout, estimateMinutes, adaptWorkout, prescribed, suggestFeel } from '../js/plan.js';
+import { DEFAULT_PLAN, SNACKS, nextTarget, nextWorkout, estimateMinutes, groupGear, adaptWorkout, prescribed, suggestFeel } from '../js/plan.js';
 import { migrateV2, parseBackup, makeBackup, okPlan, empty } from '../js/migrate.js';
 import * as st from '../js/stats.js';
 import * as geo from '../js/geo.js';
@@ -387,6 +387,7 @@ test('Scheibenrechner: nur steckbare Gewichte', async () => {
   const s = { weights: { dumbbell: [2, 3], kettlebell: [12] }, plates: { bars: { dumbbell: 2 }, stock: { 1: 4, 2.5: 4 } } };
   assert.deepEqual(weightsOf(s, ex.get('db_rdl')), [2, 4, 7, 9]);
   assert.deepEqual(weightsOf(s, ex.get('bb_rdl')), [], 'ohne Stangengewicht keine Langhantelgewichte');
+  assert.deepEqual([...loads(0, { 1: 4 }, 2).keys()], [2], 'leere Stange ohne Eigengewicht ist kein Trainingsgewicht');
   assert.equal(platesText(s, ex.get('db_rdl'), 9), 'je Seite 2,5 + 1 kg');
   assert.deepEqual(weightsOf({ weights: s.weights }, ex.get('db_row')), [2, 3]);
   assert.equal(nextTarget(ex.get('bb_row'), []).kg, null);
@@ -399,4 +400,26 @@ test('Vorgabe wird auf ein steckbares Gewicht gesetzt', () => {
   assert.equal(co.targetOf(s, ex.get('db_press'), { ex: 'db_press', value: 8, kg: 6 }).kg, 4);
   const b = parseBackup(makeBackup(s)).data.settings;
   assert.deepEqual(b.plates, s.settings.plates);
+});
+
+test('Langhantel: ein Block, und nie von selbst neu im Plan', () => {
+  const l = (e) => ({ ex: e, sets: 2 });
+  assert.deepEqual(groupGear([l('pushup'), l('bb_rdl'), l('db_curl'), l('bb_row'), l('plank')], ex).map((i) => i.ex), ['pushup', 'bb_rdl', 'bb_row', 'db_curl', 'plank']);
+  const s = mkState([], { settings: { goal: 3, rest: 75, equipment: ['dumbbell', 'barbell', 'kettlebell'], weights: { dumbbell: [5], kettlebell: [12] }, plates: { bars: { barbell: 0 }, stock: { 2.5: 8 } } } });
+  const it = (e) => ({ ex: e, sets: 2, value: 8, kg: 5, rest: 60, why: 'x' });
+  const out = co.guardPlan(s, ex, [{ id: 'a', items: [it('bb_rdl'), it('pushup'), it('db_row'), it('db_curl')] }]);
+  assert.ok(!out[0].items.some((i) => i.ex.startsWith('bb_')));
+});
+
+test('Scheibensatz mit je vier Stück: Stufen für eine und zwei Hanteln', async () => {
+  const { loads, platesText } = await import('../js/plates.js');
+  const stock = { 1.25: 4, 1.5: 4, 2: 4, 2.5: 4 };
+  assert.deepEqual([...loads(0, stock, 2).keys()], [2.5, 3, 4, 5, 5.5, 6.5, 7, 7.5, 8, 9, 9.5, 10.5, 11.5, 12, 14.5]);
+  const one = [...loads(0, stock, 1).keys()];
+  assert.equal(one[0], 2.5); assert.equal(one.at(-1), 29);
+  const s = { weights: { dumbbell: [], kettlebell: [] }, plates: { bars: { dumbbell: 0, barbell: 0 }, stock } };
+  assert.equal(platesText(s, ex.get('db_rdl'), 8), 'je Seite 2,5 + 1,5 kg');
+  const { weightsOf } = await import('../js/plates.js');
+  assert.equal(nextTarget(ex.get('db_rdl'), [{ reps: 12, kg: 8 }], weightsOf(s, ex.get('db_rdl'))).kg, 9);
+  assert.equal(nextTarget(ex.get('db_lateral'), [], weightsOf(s, ex.get('db_lateral'))).kg, 2.5);
 });

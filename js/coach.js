@@ -2,7 +2,7 @@
 // Alle Schwellen sind praktische Setzungen, begründet in docs/STRATEGIE.md.
 import { MUSCLES, musclesOf, gearText, usable } from './catalog.js';
 import { blocks, volumeByGroup, series, gains, inRange, muscleLoad, activeDays, lastDaySets } from './stats.js';
-import { nextWorkout, nextTarget, prescribed, badForm, reasonText, FEEL } from './plan.js';
+import { nextWorkout, nextTarget, prescribed, badForm, groupGear, reasonText, FEEL } from './plan.js';
 import { GUIDE } from './guide.js';
 import { weightsOf } from './plates.js';
 import { dateKey, addDays, daysBetween } from './dates.js';
@@ -95,7 +95,9 @@ export const guardPlan = (state, exMap, units) => state.plan.map((old) => {
   const u = units.find((x) => x.id === old.id);
   if (!u) return old;
   const seen = new Set(), at = Date.now();
-  let items = u.items.filter((i) => { const ex = exMap.get(i.ex); if (!ex || !usable(ex, state.settings.equipment) || seen.has(i.ex)) return false; seen.add(i.ex); return true; }).map((i) => {
+  let items = u.items.filter((i) => { const ex = exMap.get(i.ex); if (!ex || !usable(ex, state.settings.equipment) || seen.has(i.ex)) return false;
+    // Kurzhanteln haben Vorrang: Von selbst kommt keine neue Langhantel-Übung in den Plan
+    if (ex.load === 'barbell' && !old.items.some((o) => o.ex === i.ex)) return false; seen.add(i.ex); return true; }).map((i) => {
     const ex = exMap.get(i.ex), last = lastDaySets(state.sets, ex.id), rule = targetOf(state, ex, { ex: i.ex }), was = old.items.find((o) => o.ex === i.ex);
     const weights = weightsOf(state.settings, ex), lastKg = Math.max(0, ...last.map((s) => s.kg || 0));
     const hold = last.some((s) => badForm(s) || s.because?.includes('schmerz'));
@@ -107,7 +109,7 @@ export const guardPlan = (state, exMap, units) => state.plan.map((old) => {
   if (items.length < 3) return old;
   const minutes = (l) => l.reduce((n, i) => n + i.sets * (exMap.get(i.ex).side ? 115 : 100), 0) / 60;
   while (minutes(items) > 38 && items.some((i) => i.sets > 2)) { const big = [...items].sort((a, b) => b.sets - a.sets)[0]; items = items.map((i) => (i === big ? { ...i, sets: i.sets - 1 } : i)); }
-  return { ...old, items };
+  return { ...old, items: groupGear(items, exMap) };
 });
 
 // Was sich wirklich geändert hat, aus dem Vergleich berechnet und nicht aus dem Text von Claude

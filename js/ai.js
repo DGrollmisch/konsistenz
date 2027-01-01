@@ -1,9 +1,10 @@
 // Claude-Anbindung. Der Schlüssel bleibt auf dem Gerät und geht nur an api.anthropic.com.
 import { MUSCLES, usable, musclesOf, gearText } from './catalog.js';
 import { aiSummary, scores } from './stats.js';
-import { reasonText } from './plan.js';
+import { reasonText, groupGear } from './plan.js';
 import { coachBrief, profileBrief, targetOf } from './coach.js';
 import { weightsOf } from './plates.js';
+import { GUIDE } from './guide.js';
 import { okPlan } from './migrate.js';
 import { dateKey, addDays } from './dates.js';
 
@@ -50,7 +51,7 @@ const COACH = `Du bist ein erfahrener, nüchterner Krafttrainer und duzt. Ziel: 
 Grundsätze: rund 10 Sätze pro Muskelgruppe und Woche als Ziel, mindestens zweimal pro Woche jede Gruppe, Ziehen mindestens so viel wie Drücken, doppelte Steigerung (erst Wiederholungen, dann Gewicht).
 Denke wie ein Personal Trainer, der die letzten Wochen kennt: Wie lange ist das letzte Training her, welche Muskeln waren dran und sind noch nicht erholt, wie verläuft die Leistung, wo steckt ein Plateau und woran liegt es wahrscheinlich? "trainer_befund" enthält diese Punkte bereits berechnet. Plane keine Hauptübung für Muskeln, die noch nicht erholt sind, und steige nach längerer Pause leichter ein. Bei einem Plateau nenne eine Ursache, die zu den Daten passt, und genau eine Änderung.\nBeurteile ehrlich Leistung und Konsistenz: lobe nur, was die Daten zeigen, und benenne, was fehlt. Die Rückmeldungen leicht, passt und schwer sind wichtig für die nächste Belastung. Übungen vier bis sechs Wochen beibehalten, damit Fortschritt messbar bleibt.\nAlle kg-Angaben gelten je Hantel oder Kettlebell, nie zusammen. Sag in Antworten immer, ob eine oder zwei Hanteln gemeint sind, etwa "2 Hanteln, je 8 kg".
 Die Rückmeldung bedeutet: leicht = noch 4 oder mehr saubere Wiederholungen möglich, passt = noch 2 bis 3, schwer = höchstens noch 1, Vorgabe verfehlt oder Technik unsauber. Auf Zeit: leicht = 15 Sekunden mehr locker möglich, schwer = vorher abgebrochen. "ziel" ist die Vorgabe, "wert" das Geschaffte. Betrachte beides zusammen mit Grund, Technik und Notiz. Technikfehler sind unabhängig vom Gefühl: leicht mit Schwung oder halbem Weg ist kein Grund zu steigern.
-Die Langhantel entsteht durch Verschrauben der beiden Hanteln, Umbauen kostet Zeit: Langhantel-Übungen in einer Einheit direkt hintereinander legen und nur vorschlagen, wenn sie einen klaren Vorteil haben. Ist ihre Gewichtsliste leer, ist das Stangengewicht unbekannt, dann kg null.
+Die Langhantel entsteht durch Verschrauben der beiden Hanteln, Umbauen ist sehr aufwendig. Nimm grundsätzlich Kurzhanteln. Langhantel nur, wenn zwei Kurzhanteln nachweislich zu leicht sind oder ausdrücklich danach gefragt wird, dann höchstens ein Block pro Einheit direkt hintereinander und am besten nur in einer Einheit der Woche. Auch Scheiben wechseln kostet Zeit: Lege Übungen mit ähnlichem Hantelgewicht nacheinander. Ist ihre Gewichtsliste leer, ist das Stangengewicht unbekannt, dann kg null.
 Beschwerden gehen vor: Meide passende Übungen und biete eine Alternative. Alter und Größe sind nur Hintergrund, die tatsächliche Leistung zählt mehr. Aus dem Alter allein leitest du keine Einschränkung ab.
 Stütze dich nur auf die Daten. Wenn sie für eine Aussage zu dünn sind, sag das. Keine Diagnosen. Bei Schmerzen, die bleiben oder ausstrahlen, an Arzt oder Physiotherapie verweisen. Schreibe kurz und klar, ohne Floskeln und ohne Markdown.`;
 
@@ -106,7 +107,7 @@ ${context(state, all, addDays(to, -55), to)}`,
     }),
   });
   const at = Date.now();
-  const plan = out.plan.slice(0, 7).map((w, i) => ({ id: `ki_${at}_${i}`, name: w.name, items: cleanItems(w.uebungen, exMap, state).map((x) => ({ ...x, at })) })).filter((w) => w.items.length);
+  const plan = out.plan.slice(0, 7).map((w, i) => ({ id: `ki_${at}_${i}`, name: w.name, items: groupGear(cleanItems(w.uebungen, exMap, state), exMap).map((x) => ({ ...x, at })) })).filter((w) => w.items.length);
   return {
     text: out.antwort,
     sets: out.saetze.filter((s) => all.has(s.ex) && s.value > 0 && s.value <= 3600 && s.daysAgo >= 0 && s.daysAgo <= 31 && (s.kg === null || (s.kg >= 0 && s.kg <= 300))).slice(0, 60),
@@ -118,7 +119,7 @@ ${context(state, all, addDays(to, -55), to)}`,
 export const review = async (state, all, session, sets) => {
   const exMap = available(state, all), to = dateKey();
   const done = [...new Set(sets.map((s) => s.ex))];
-  const heute = done.map((id) => { const ex = all.get(id), mine = sets.filter((s) => s.ex === id), last = mine.at(-1); return { ex: id, uebung: ex.name, saetze: mine.map((s) => ({ ziel: s.goal || null, geschafft: s.secs || s.reps, kg: s.kg })), gefuehl: last.feel || null, gruende: reasonText(last.feel, last.because), notiz: state.notes.find((n) => n.session === session.id && n.ex === id)?.text || null }; });
+  const heute = done.map((id) => { const ex = all.get(id), mine = sets.filter((s) => s.ex === id), last = mine.at(-1); return { ex: id, uebung: ex.name, saetze: mine.map((s) => ({ ziel: s.goal || null, geschafft: s.secs || s.reps, kg: s.kg })), gefuehl: last.feel || null, gruende: reasonText(last.feel, last.because), notiz: state.notes.find((n) => n.session === session.id && n.ex === id)?.text || null, schon_geantwortet: state.notes.find((n) => n.session === session.id && n.ex === id)?.answer || null }; });
   const plan = state.plan.map((w) => ({ id: w.id, name: w.name, uebungen: w.items.filter((i) => all.has(i.ex)).map((i) => { const t = targetOf(state, all.get(i.ex), i); return { ex: i.ex, saetze: i.sets, wert: t.value, kg: t.kg, pause: i.rest || state.settings.rest, grund: t.why }; }) }));
   const out = await ask({
     model: state.settings.model, effort: 'medium',
@@ -126,7 +127,7 @@ export const review = async (state, all, session, sets) => {
 
 Du wertest ein gerade beendetes Training aus. Deine Änderungen werden ohne Rückfrage übernommen, also ändere nur, was die Daten, Rückmeldungen oder Notizen begründen, und steigere vorsichtig.
 
-"urteil": eine kurze Überschrift. "text": höchstens 70 Wörter zu diesem Training und zum Verlauf.
+"urteil": eine kurze Überschrift. "text": höchstens 90 Wörter. Geh zuerst auf die Notiz zur ganzen Einheit ein und beantworte Fragen darin, im Zusammenhang mit früheren Einträgen und dem Verlauf. Sag dann klar, ob der Plan bleibt oder was sich warum ändert.
 
 "hinweise": genau einer für jede Übung, die heute gemacht wurde. "hinweis" wird vor dem nächsten Mal bei dieser Übung angezeigt: höchstens zwei kurze Sätze, direkt an die Person, konkret auf ihre Notiz, ihre Rückmeldung und das Ergebnis bezogen. Sag, worauf sie diesmal achten soll, und erinnere an das, was letztes Mal nicht klappte. Kein allgemeines Lob. "antwort" beantwortet eine Frage aus der Notiz zu dieser Übung in höchstens drei Sätzen, sonst leer. Notizen sind Beobachtungen der Person. Leicht mit unsauberer Technik heißt nicht zu leicht.
 
@@ -146,4 +147,17 @@ ${exList(exMap)}`,
     cues: out.hinweise.filter((h) => done.includes(h.ex) && h.hinweis.trim()).map((h) => ({ ex: h.ex, text: h.hinweis.trim().slice(0, 400), answer: h.antwort.trim().slice(0, 600) })),
     units: out.einheiten.map((u) => ({ id: u.id, items: cleanItems(u.uebungen, exMap, state) })),
   };
+};
+
+// Mitten im Training: eine Übung, sofort eine Antwort. Ändert den Plan nicht, das macht erst die Auswertung am Ende.
+export const askExercise = async (state, all, session, id, sets, note) => {
+  const ex = all.get(id), last = sets.at(-1), to = dateKey();
+  const history = state.sets.filter((s) => s.ex === id && s.session !== session.id).sort((a, b) => a.ts - b.ts).slice(-15).map((s) => [s.date, s.secs || s.reps, s.kg, s.feel || null]);
+  const out = await ask({
+    model: state.settings.model, effort: 'low',
+    system: `${COACH}\n\nDie Person trainiert gerade und schreibt dir zu einer einzelnen Übung. "antwort": höchstens drei kurze Sätze. Beantworte die Frage oder geh auf die Beobachtung ein, im Zusammenhang mit früheren Notizen und dem Verlauf, und sag, was sie in den übrigen Sätzen heute tun soll. "naechstes_mal": ein kurzer Hinweis, der vor dieser Übung beim nächsten Training angezeigt wird. Der Plan wird erst nach dem Training angepasst, kündige also keine Planänderung als erledigt an.`,
+    content: JSON.stringify({ heute: to, person: profileBrief(state), uebung: ex.name, geraet: gearText(ex), bereich: [ex.lo, ex.hi], tempo_und_technik: GUIDE[id] ? { tempo: GUIDE[id].t, fehler: GUIDE[id].f } : null, saetze_heute: sets.map((s) => ({ ziel: s.goal || null, geschafft: s.secs || s.reps, kg: s.kg })), gefuehl: last?.feel || null, gruende: reasonText(last?.feel, last?.because), notiz: note, verlauf: history, fruehere_notizen: state.notes.filter((n) => n.ex === id && n.session !== session.id).slice(-8).map((n) => [n.date, n.text, n.answer || null]) }),
+    schema: obj({ antwort: str, naechstes_mal: str }),
+  });
+  return { answer: out.antwort.trim().slice(0, 600), cue: out.naechstes_mal.trim().slice(0, 400) };
 };

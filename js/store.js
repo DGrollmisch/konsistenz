@@ -15,6 +15,8 @@ export const DEFAULT_SETTINGS = {
   equipment: ['dumbbell', 'kettlebell'],
   // Hantel in 1-kg-Schritten, Kettlebell in 2,5-kg-Schritten. Beides in den Einstellungen änderbar.
   weights: { dumbbell: Array.from({ length: 24 }, (_, i) => i + 2), kettlebell: [12, 14.5, 17, 19.5, 22] },
+  // Ein Scheibensatz mit je vier Stück. Die Stangen wiegen zusammen höchstens 0,5 kg und zählen deshalb nicht mit.
+  plates: { bars: { dumbbell: 0, barbell: 0 }, stock: { 1.25: 4, 1.5: 4, 2: 4, 2.5: 4 } },
   rest: 75,
   model: 'claude-opus-5-6',
 };
@@ -70,6 +72,8 @@ export const load = async () => {
   };
   // Die zuerst geschätzten Kettlebell-Stufen durch die richtigen ersetzen, selbst eingetragene bleiben
   if (state.settings.weights.kettlebell?.join() === '12,15,18,21,24') setSettings({ weights: { ...state.settings.weights, kettlebell: DEFAULT_SETTINGS.weights.kettlebell } });
+  // Angaben aus dem ersten Scheibenformular kannten 1,25 kg noch nicht und sind überholt
+  if (!('1.25' in (state.settings.plates?.stock || {}))) setSettings({ plates: DEFAULT_SETTINGS.plates });
   navigator.storage?.persist?.().catch(() => {});
   await drainWidget();
   emit();

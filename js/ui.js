@@ -15,6 +15,20 @@ const PATHS = {
 };
 export const I = ({ n }) => html`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d=${PATHS[n]} /></svg>`;
 
+// Textfeld mit eigenem Gedächtnis. Die Trainingsansicht zeichnet sich zweimal pro Sekunde neu;
+// ein Feld, dessen Wert von außen kommt, würde dabei halb getippten Text verlieren.
+// live: bei jedem Zeichen speichern, sonst beim Verlassen des Feldes oder der Ansicht
+export const TextField = ({ value, onSave, live, area, ...props }) => {
+  const [text, setText] = useState(value ?? ''), r = useRef({});
+  r.current.save = onSave;
+  useEffect(() => { if (!r.current.focus && !r.current.dirty) setText(value ?? ''); }, [value]);
+  const commit = () => { if (!r.current.dirty) return; r.current.dirty = false; r.current.save(r.current.text); };
+  useEffect(() => commit, []);
+  const input = (e) => { r.current.text = e.target.value; r.current.dirty = true; setText(e.target.value); if (live) commit(); };
+  const p = { ...props, value: text, onInput: input, onFocus: () => { r.current.focus = true; }, onBlur: () => { r.current.focus = false; commit(); } };
+  return area ? html`<textarea ...${p}></textarea>` : html`<input ...${p} />`;
+};
+
 // ---- Muskelfigur. heat: Muskel -> 0 (blass) bis 1 (rot)
 const Side = ({ view, heat, sel, onPick }) => html`<svg viewBox=${view === 'front' ? '60 90 604 1300' : '784 90 604 1300'} role="img" aria-label=${view === 'front' ? 'Körper von vorn' : 'Körper von hinten'}>
   ${Object.entries(BODY[view]).map(([m, ds]) => (MUSCLES[m]

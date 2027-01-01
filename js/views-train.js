@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo } from '../vendor/preact.js';
-import { html, I, soft, Body, Thumb, fmtSet, toast, Picker, Back, Sheet } from './ui.js';
+import { useState, useEffect, useMemo, useRef } from '../vendor/preact.js';
+import { html, I, TextField, soft, Body, Thumb, fmtSet, toast, Picker, Back, Sheet } from './ui.js';
 import { useStore, exercises, put, del, setKv, makeSet, lastSet, weightsFor, startKg, newId, get } from './store.js';
 import { nextTarget, nextWorkout, adaptWorkout, estimateMinutes, SNACKS, DEFAULT_PLAN, FEEL, FEEL_HINT, REASONS, TECHNIQUE, suggestFeel } from './plan.js';
 import { usable, gearText, kgShort } from './catalog.js';
@@ -8,7 +8,7 @@ import { dateKey, addDays, daysBetween, fmtLong, fmtTime, num, fmtDur } from './
 import { ExerciseSheet, MuscleInfo, Lesson } from './views-learn.js';
 import { assess, targetOf } from './coach.js';
 import { platesText } from './plates.js';
-import { startReview, release, canReview, process, dismiss, undoChange, saveNote } from './review.js';
+import { startReview, release, sendNow, askAbout, hasKey, canReview, process, dismiss, undoChange, saveNote } from './review.js';
 import { GUIDE } from './guide.js';
 import { buzz } from './native.js';
 
@@ -141,11 +141,14 @@ const Cue = ({ state, ex }) => {
   const text = c?.text || (g ? `Achte darauf: ${g.f}` : '');
   return (text || c?.answer) && html`<div class="cue"><h3>${c?.text ? 'Dein Coach erinnert dich' : 'Häufiger Fehler'}</h3>${text && html`<p>${c?.text ? text : g.f}</p>`}${c?.answer && html`<p style="margin-top:8px"><b>Zu deiner Frage:</b> ${c.answer}</p>`}</div>`;
 };
-const Note = ({ state, ex, session }) => {
-  const old = state.notes.find((n) => n.session === session && n.ex === ex.id);
-  const [text, setText] = useState(old?.text || ''), [open, setOpen] = useState(!!old);
-  return open ? html`<label class="field" style="margin-top:10px">Notiz oder Frage zu dieser Übung<textarea style="min-height:60px" placeholder="Rechts wackelig. Müssen die Ellbogen enger?" value=${text} onInput=${(e) => { setText(e.target.value); saveNote(ex.id, e.target.value, session); }}></textarea></label>`
-    : html`<button class="link small" onClick=${() => setOpen(true)}>Notiz oder Frage</button>`;
+const Note = ({ state, ex, session, canAsk }) => {
+  const old = state.notes.find((n) => n.session === session.id && n.ex === ex.id);
+  const [open, setOpen] = useState(!!old), [busy, setBusy] = useState(false), [err, setErr] = useState(null), [asked, setAsked] = useState(old?.answer ? old.text : null);
+  const ask = async () => { const t = get().notes.find((n) => n.session === session.id && n.ex === ex.id)?.text; if (!t) return; setBusy(true); setErr(null); try { await askAbout(session, ex.id, t); setAsked(t); } catch (e) { setErr(e.message); } setBusy(false); };
+  if (!open) return html`<button class="link small" onClick=${() => setOpen(true)}>Notiz oder Frage</button>`;
+  return html`<div style="margin-top:10px"><label class="field">Notiz oder Frage zu dieser Übung<${TextField} area live style="min-height:60px" placeholder="Rechts wackelig. Müssen die Ellbogen enger?" value=${old?.text || ''} onSave=${(t) => saveNote(ex.id, t, session.id)} /></label>
+    ${hasKey() && canAsk && html`<button class="btn" style="margin-top:8px" disabled=${busy || !old?.text?.trim() || asked === old?.text} onClick=${ask}>${busy ? 'Coach antwortet …' : asked && asked === old?.text ? 'Beantwortet' : 'Coach jetzt fragen'}</button>`}
+    ${err && html`<p class="bad small" style="margin-top:6px">${err}</p>`}${old?.answer && !busy && html`<div class="cue"><h3>Dein Coach</h3><p>${old.answer}</p></div>`}</div>`;
 };
 
 const SessionItem = ({ state, session, item, idx, onLogged, onInfo }) => {
@@ -164,7 +167,7 @@ const SessionItem = ({ state, session, item, idx, onLogged, onInfo }) => {
     ${!full ? html`<div class="row" style="gap:0;margin-top:4px">${cell(v, ex.metric === 'secs' ? 'Sekunden' : 'Wdh.', () => setV(Math.max(1, v - inc(ex))), () => setV(v + inc(ex)), 'Weniger', 'Mehr')}${ex.load && cell(num(kg, 2), ex.n === 2 ? 'kg je Hantel' : 'kg', () => setKg(kgStep(ex, kg, -1)), () => setKg(kgStep(ex, kg, 1)), 'Leichter', 'Schwerer')}
       <button class="ok" style="margin-left:8px" aria-label=${`Satz ${done.length + 1} eintragen`} onClick=${() => { log(state, ex.id, v, kg, { session: session.id, item: idx, goal: target.value }); onLogged(); }}><${I} n="check" /></button></div>${platesText(state.settings, ex, kg) && kg !== target.kg ? html`<p class="small mute" style="text-align:center">${num(kg, 2)} kg: ${platesText(state.settings, ex, kg)}</p>` : ''}`
     : html`<${Feel} q=${ex.metric === 'secs' ? 'Wie lange hättest du noch sauber halten können?' : 'Wie viele saubere Wiederholungen wären noch gegangen?'} hint=${FEEL_HINT[ex.metric]} sug=${sug} rec=${last} technique onChange=${(p) => put('sets', { ...last, ...p })} /><button class="link small" onClick=${() => patch({ sets: item.sets + 1 })}>Noch ein Satz</button>`}
-    <${Note} key=${ex.id} state=${state} ex=${ex} session=${session.id} />
+    <${Note} key=${ex.id} state=${state} ex=${ex} session=${session} canAsk=${done.length > 0} />
     ${swap && html`<${Picker} title="Übung tauschen" onInfo=${setLook} onClose=${() => setSwap(false)} onPick=${(id) => { patch({ ex: id, value: null, kg: null, why: null, at: null }); setSwap(false); }} />`}
     ${look && html`<${ExerciseSheet} id=${look} onClose=${() => setLook(null)} />`}
   </section>`;
@@ -174,7 +177,7 @@ const SessionItem = ({ state, session, item, idx, onLogged, onInfo }) => {
 // Ergebnis der automatischen Auswertung, auf der Startseite und im Plan
 export const ChangeEntry = ({ c, latest }) => html`<div>${c.title && html`<h3>${c.title}</h3>`}${c.text && html`<p class="small" style="margin-top:4px">${c.text}</p>`}
   ${c.kept && html`<p class="small mute" style="margin-top:6px">Den Plan habe ich gelassen, weil du ihn inzwischen selbst geändert oder schon wieder trainiert hast.</p>`}
-  ${c.list?.length ? html`<ul class="small">${c.list.map((x) => html`<li>${x}</li>`)}</ul>` : html`<p class="small mute" style="margin-top:6px">Der Plan bleibt, wie er ist.</p>`}
+  ${c.by === 'claude' && !c.kept && !c.undone && html`<p class="small" style="margin-top:8px"><b>${c.adjusted ? 'Das ändere ich am Plan:' : 'Der Plan bleibt so. Fürs nächste Mal gilt:'}</b></p>`}${c.list?.length ? html`<ul class="small">${c.list.map((x) => html`<li>${x}</li>`)}</ul>` : html`<p class="small mute" style="margin-top:6px">Der Plan bleibt, wie er ist.</p>`}
   ${c.undone ? html`<p class="small mute">Rückgängig gemacht.</p>` : latest && c.before && c.list?.length > 0 && html`<button class="link small" onClick=${() => { undoChange(c); toast('Plan von vor dem Training wiederhergestellt'); }}>Änderungen rückgängig machen</button>`}</div>`;
 
 const CoachReview = ({ state, go }) => {
@@ -187,18 +190,24 @@ const CoachReview = ({ state, go }) => {
 
 const Summary = ({ sum, go }) => {
   const state = useStore(), map = exercises();
-  // Beim Verlassen startet die Auswertung von selbst
-  useEffect(() => () => release(sum.id), []);
   const v = volumeByGroup(sum.sets, map), heat = Object.fromEntries(Object.entries(v).map(([k, n]) => [k, n / 3]));
   // Rückmeldung zur ganzen Einheit, sofort gespeichert
   const rec = state.sessions.find((x) => x.id === sum.id) || {};
   const save = (p) => put('sessions', { ...rec, ...p });
+  const r = state.reviews, entry = state.changes.find((c) => c.session === sum.id), done = entry?.by === 'claude';
+  const key = JSON.stringify([rec.feel, rec.because, rec.note]), [sent, setSent] = useState(null);
+  // Beim Verlassen startet die Auswertung von selbst. Wurde nach dem Senden etwas ergänzt, geht auch das mit.
+  const leave = useRef(); leave.current = () => (sent && sent !== key && canReview() ? sendNow(sum.id) : release(sum.id));
+  useEffect(() => () => leave.current(), []);
   return html`<div><h1>Geschafft</h1><p class="mute">${sum.sets.length} ${sum.sets.length === 1 ? 'Satz' : 'Sätze'} in ${Math.max(1, Math.round(sum.duration / 60))} ${sum.duration < 90 ? 'Minute' : 'Minuten'}${tonnage(sum.sets, map) ? `, zusammen ${num(tonnage(sum.sets, map), 0)} kg bewegt` : ''}</p>
     <div style="margin-top:16px"><${Body} heat=${heat} h=${230} /></div>
     <section class="sec"><${Feel} q="Wie war das Training insgesamt?" hint=${FEEL_HINT.all} rec=${rec} onChange=${save} />
-      <label class="field" style="margin-top:12px">Was ist dir aufgefallen?<input value=${rec.note || ''} placeholder="Linke Schulter war steif" onChange=${(e) => save({ note: e.target.value })} /></label></section>
-    ${sum.changes.length > 0 && html`<section class="sec"><h2>Beim nächsten Mal</h2><ul>${sum.changes.map((c) => html`<li>${c}</li>`)}</ul></section>`}
-    <p class="small mute" style="margin-top:16px">${canReview() ? 'Wenn du auf Fertig tippst, wertet Claude das Training aus, beantwortet deine Fragen und passt den Plan weiter an.' : 'Deine Notizen stehen beim nächsten Mal direkt an der Übung.'}</p>
+      <label class="field" style="margin-top:12px">Was ist dir aufgefallen?<${TextField} area live style="min-height:84px" value=${rec.note || ''} placeholder="Linke Schulter war steif. Soll ich die Pausen verlängern?" onSave=${(note) => put('sessions', { ...get().sessions.find((x) => x.id === sum.id), note })} /></label>
+      ${hasKey() && html`<button class="btn main wide" style="margin-top:10px" disabled=${r.busy || (done && sent === key)} onClick=${() => { setSent(key); sendNow(sum.id); }}>${r.busy ? 'Coach liest mit …' : done ? (sent === key ? 'Vom Coach ausgewertet' : 'Ergänzung an den Coach schicken') : 'An den Coach schicken'}</button>`}
+      ${r.error && !r.busy && html`<p class="bad small" style="margin-top:8px">${r.error}</p>`}</section>
+    ${done && !r.busy && html`<section class="card"><${ChangeEntry} c=${entry} latest=${state.changes[0] === entry} /></section>`}
+    ${!done && sum.changes.length > 0 && html`<section class="sec"><h2>Beim nächsten Mal</h2><ul>${sum.changes.map((c) => html`<li>${c}</li>`)}</ul></section>`}
+    <p class="small mute" style="margin-top:16px">${done ? '' : canReview() ? 'Du kannst auch gleich auf Fertig tippen. Dann wertet der Coach das Training im Hintergrund aus.' : 'Deine Notizen stehen beim nächsten Mal direkt an der Übung.'}</p>
     <div class="stack" style="margin-top:20px"><button class="btn main" onClick=${() => go('home')}>Fertig</button><button class="link" onClick=${() => navigator.clipboard?.writeText(sum.text).then(() => toast('Text für Strava kopiert'), () => toast('Kopieren nicht möglich'))}>Text für Strava kopieren</button></div></div>`;
 };
 

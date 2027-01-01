@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from '../vendor/preact.js';
-import { html, I, Body, Thumb, fmtSet, toast, Seg, Back, Sheet, Picker, LineChart, Bars, MuscleList, Heat } from './ui.js';
+import { html, I, TextField, Body, Thumb, fmtSet, toast, Seg, Back, Sheet, Picker, LineChart, Bars, MuscleList, Heat } from './ui.js';
 import { EQUIPMENT, MUSCLES, gearText } from './catalog.js';
 import { ExerciseSheet, MuscleInfo, Lessons } from './views-learn.js';
 import { useStore, exercises, put, del, setKv, setSettings, makeSet, importBackup, get } from './store.js';
@@ -9,7 +9,7 @@ import { splits, toGpx } from './geo.js';
 import { makeBackup } from './migrate.js';
 import { saveFile, isNative, pinWidget } from './native.js';
 import * as rec from './run.js';
-import { weightsOf } from './plates.js';
+import { weightsOf, hasPlates } from './plates.js';
 import { assess, proteinTarget } from './coach.js';
 import * as ai from './ai.js';
 import { DayList } from './views-train.js';
@@ -169,10 +169,10 @@ const Profile = () => {
   const p = useStore().profile, set = (x) => setKv('profile', { ...get().profile, ...x }), year = +dateKey().slice(0, 4);
   const int = (v, lo, hi) => { const n = parseInt(v, 10); return n >= lo && n <= hi ? n : null; };
   return html`<div class="card stack"><h2>Über dich</h2><p class="small mute">Alles freiwillig. Bleibt auf dem Gerät und geht nur an Claude, wenn du ihn fragst.</p>
-    <div class="row"><label class="field grow">Geburtsjahr<input inputmode="numeric" value=${p.born || ''} onChange=${(e) => set({ born: int(e.target.value, year - 100, year - 10) })} /></label><label class="field grow">Größe in cm<input inputmode="numeric" value=${p.height || ''} onChange=${(e) => set({ height: int(e.target.value, 120, 230) })} /></label></div>
+    <div class="row"><label class="field grow">Geburtsjahr<${TextField} inputmode="numeric" value=${p.born || ''} onSave=${(v) => set({ born: int(v, year - 100, year - 10) })} /></label><label class="field grow">Größe in cm<${TextField} inputmode="numeric" value=${p.height || ''} onSave=${(v) => set({ height: int(v, 120, 230) })} /></label></div>
     <label class="field">Erfahrung mit Krafttraining<select value=${p.level || ''} onChange=${(e) => set({ level: e.target.value })}><option value="">keine Angabe</option>${['Neu dabei', 'Früher trainiert, jetzt Wiedereinstieg', 'Seit über einem Jahr regelmäßig'].map((x) => html`<option>${x}</option>`)}</select></label>
-    <label class="field">Beschwerden oder Verletzungen<input value=${p.limits || ''} placeholder="Keine, oder zum Beispiel: Knie rechts" onChange=${(e) => set({ limits: e.target.value.trim() })} /></label>
-    <label class="field">Was willst du erreichen?<input value=${p.wish || ''} placeholder="Breiterer Rücken, 30 Liegestütze" onChange=${(e) => set({ wish: e.target.value.trim() })} /></label>
+    <label class="field">Beschwerden oder Verletzungen<${TextField} value=${p.limits || ''} placeholder="Keine, oder zum Beispiel: Knie rechts" onSave=${(v) => set({ limits: v.trim() })} /></label>
+    <label class="field">Was willst du erreichen?<${TextField} value=${p.wish || ''} placeholder="Breiterer Rücken, 30 Liegestütze" onSave=${(v) => set({ wish: v.trim() })} /></label>
     <p class="small mute">Dein Gewicht trägst du im wöchentlichen Check-in beim Coach ein.</p></div>`;
 };
 
@@ -186,13 +186,14 @@ const Weights = ({ kind, label }) => {
 const Plates = () => {
   const s = useStore().settings, p = { bars: {}, stock: {}, ...s.plates };
   const val = (v, hi) => { const n = parseFloat(String(v).replace(',', '.')); return n >= 0 && n <= hi ? n : null; };
-  const bar = (k, v) => setSettings({ plates: { ...p, bars: { ...p.bars, [k]: val(v, 50) } } }), stock = (k, v) => setSettings({ plates: { ...p, stock: { ...p.stock, [k]: val(v, 100) } } });
-  const show = (l, ex) => { const w = weightsOf(s, ex); return p.bars[ex.load] > 0 && w.length > 1 && html`<p class="small"><b>${l}:</b> ${w.map((n) => num(n, 2)).join(' · ')} kg</p>`; };
-  const field = (l, v, f) => html`<label class="field grow">${l}<input inputmode="decimal" value=${String(v ?? '').replace('.', ',')} onChange=${(e) => f(e.target.value)} /></label>`;
+  const save = (fn) => setSettings({ plates: fn({ bars: {}, stock: {}, ...get().settings.plates }) });
+  const bar = (k, v) => save((q) => ({ ...q, bars: { ...q.bars, [k]: val(v, 50) } })), stock = (k, v) => save((q) => ({ ...q, stock: { ...q.stock, [k]: val(v, 100) } }));
+  const show = (l, ex) => { const w = weightsOf(s, ex); return hasPlates(s, ex.load) && w.length > 1 && html`<p class="small"><b>${l}:</b> ${w.map((n) => num(n, 2)).join(' · ')} kg</p>`; };
+  const field = (l, v, f) => html`<label class="field grow">${l}<${TextField} inputmode="decimal" value=${String(v ?? '').replace('.', ',')} onSave=${f} /></label>`;
   return html`<div class="card stack"><h2>Stangen und Scheiben</h2><p class="small mute">Trag ein, was du hast. Dann schlägt dir der Coach nur Gewichte vor, die du stecken kannst, und sagt dir, welche Scheiben auf jede Seite kommen.</p>
-    <div class="row" style="align-items:flex-end">${field('Leere Hantel in kg, mit Verschlüssen', p.bars.dumbbell, (v) => bar('dumbbell', v))}${s.equipment.includes('barbell') && field('Langhantel leer in kg', p.bars.barbell, (v) => bar('barbell', v))}</div>
-    <p class="small mute">Wie viele Scheiben hast du insgesamt?</p><div class="row">${['1', '1.5', '2', '2.5'].map((k) => field(`${k.replace('.', ',')} kg`, p.stock[k], (v) => stock(k, v)))}</div>
-    <p class="small mute">Scheiben, die nicht fest sitzen, lass weg.</p>
+    <div class="row" style="align-items:flex-end">${field('Leere Hantel in kg', p.bars.dumbbell, (v) => bar('dumbbell', v))}${s.equipment.includes('barbell') && field('Langhantel leer in kg', p.bars.barbell, (v) => bar('barbell', v))}</div>
+    <p class="small mute">0 heißt: Das Gewicht der Stange zählt nicht mit.</p><p class="small mute">Wie viele Scheiben hast du insgesamt?</p><div class="row">${['1.25', '1.5', '2', '2.5'].map((k) => field(`${k.replace('.', ',')} kg`, p.stock[k], (v) => stock(k, v)))}</div>
+    <p class="small mute">Nur Scheiben eintragen, die fest sitzen. Passen nicht alle auf die Stange, verringere die Anzahl.</p>
     ${show('Eine Hantel', { load: 'dumbbell', n: 1 })}${show('Zwei gleiche Hanteln, je', { load: 'dumbbell', n: 2 })}${s.equipment.includes('barbell') && show('Langhantel', { load: 'barbell', n: 1 })}</div>`;
 };
 
@@ -207,7 +208,7 @@ export const Settings = ({ go }) => {
     <div class="card stack"><h2>Training</h2><label class="field">Trainings pro Woche<select value=${s.goal} onChange=${(e) => setSettings({ goal: +e.target.value })}>${[1, 2, 3, 4, 5, 6].map((n) => html`<option value=${n}>${n}</option>`)}</select></label>
       <label class="field">Pause zwischen Sätzen<select value=${s.rest} onChange=${(e) => setSettings({ rest: +e.target.value })}>${[45, 60, 75, 90, 120, 180].map((n) => html`<option value=${n}>${n} Sekunden</option>`)}</select></label>
       <div class="field">Das habe ich zu Hause${Object.entries(EQUIPMENT).map(([k, l]) => html`<label class="row" style="min-height:40px;color:var(--ink);font-size:16px"><input type="checkbox" style="width:20px;height:20px;accent-color:var(--red)" checked=${s.equipment.includes(k)} onChange=${(e) => setSettings({ equipment: e.target.checked ? [...s.equipment, k] : s.equipment.filter((q) => q !== k) })} />${l}</label>`)}</div>
-      ${!(s.plates?.bars?.dumbbell > 0) && html`<${Weights} kind="dumbbell" label="Mögliche Gewichte je Hantel in kg" />`}<${Weights} kind="kettlebell" label="Meine Kettlebells in kg" /></div>
+      ${!hasPlates(s, 'dumbbell') && html`<${Weights} kind="dumbbell" label="Mögliche Gewichte je Hantel in kg" />`}<${Weights} kind="kettlebell" label="Meine Kettlebells in kg" /></div>
     ${(s.equipment.includes('dumbbell') || s.equipment.includes('barbell')) && html`<${Plates} />`}
     <div class="card"><h2>Übungen im Schnelleintrag und Widget</h2>${s.favs.filter((id) => map.has(id)).map((id, i) => html`<div class="row" style="gap:2px"><span class="grow">${map.get(id).name}</span>${i > 0 && html`<button class="step" aria-label="Nach oben" onClick=${() => fav(s.favs.indexOf(id))}><${I} n="lift" /></button>`}${s.favs.length > 1 && html`<button class="step" aria-label="Entfernen" onClick=${() => setSettings({ favs: s.favs.filter((f) => f !== id) })}><${I} n="close" /></button>`}</div>`)}<button class="btn wide" style="margin-top:10px" onClick=${() => setAdd(true)}>Übung hinzufügen</button></div>
     <div class="card stack"><h2>Claude</h2><label class="field">API-Schlüssel<input type="password" autocomplete="off" placeholder="sk-ant-…" value=${key} onInput=${(e) => setKey(e.target.value)} /></label><button class="btn main" onClick=${() => { ai.setKey(key.trim()); toast(key.trim() ? 'Schlüssel gespeichert' : 'Schlüssel entfernt'); }}>Schlüssel speichern</button>
@@ -216,6 +217,6 @@ export const Settings = ({ go }) => {
       <button class="btn main" onClick=${() => saveFile(`konsistenz_${dateKey()}.json`, 'application/json', makeBackup(state))}>Sicherung speichern</button>
       <p class="small mute">Enthält alles: Verlauf, Plan, nächste Einheit, Gespräch mit dem Coach, Profil und Einstellungen. Nur den API-Schlüssel nicht.</p>
       <label class="field">Sicherung einlesen (ergänzt, löscht nichts)<input type="file" accept=".json,application/json" onChange=${imp} /></label></div>
-    <p class="small mute" style="text-align:center;margin-top:20px">Konsistenz 4.7. Zeichnungen: Bryl Lim, <a href="https://github.com/bryllim/workout-guide" target="_blank" rel="noopener">Workout Guide</a>, teils nach Everkinetic, bearbeitet, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Muskelfigur: Hicham Elabbassi, MIT.</p>
+    <p class="small mute" style="text-align:center;margin-top:20px">Konsistenz 4.8. Zeichnungen: Bryl Lim, <a href="https://github.com/bryllim/workout-guide" target="_blank" rel="noopener">Workout Guide</a>, teils nach Everkinetic, bearbeitet, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Muskelfigur: Hicham Elabbassi, MIT.</p>
     ${look && html`<${ExerciseSheet} id=${look} onClose=${() => setLook(null)} />`}${add && html`<${Picker} onInfo=${setLook} onClose=${() => setAdd(false)} onPick=${(id) => { if (!s.favs.includes(id)) setSettings({ favs: [...s.favs, id] }); setAdd(false); }} />`}</div>`;
 };

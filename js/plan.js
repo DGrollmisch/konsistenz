@@ -121,6 +121,14 @@ export const nextWorkout = (plan, sessions) => {
   return plan[(plan.findIndex((p) => p.id === last.plan) + 1) % plan.length];
 };
 
+// Umbauen zwischen Kurz- und Langhantel ist mühsam: Langhantel-Übungen stehen als ein Block hintereinander
+export const groupGear = (items, exMap) => {
+  const bb = items.filter((i) => exMap.get(i.ex)?.load === 'barbell');
+  if (bb.length < 2) return items;
+  const first = items.indexOf(bb[0]);
+  return [...items.slice(0, first).filter((i) => !bb.includes(i)), ...bb, ...items.slice(first).filter((i) => !bb.includes(i))];
+};
+
 // Grobe Dauer: 40 s Arbeit und 60 s Pause pro Satz, einseitige Übungen etwas länger
 export const estimateMinutes = (workout, exMap) =>
   Math.round(workout.items.reduce((sum, i) => sum + i.sets * (exMap.get(i.ex)?.side ? 115 : 100), 0) / 60);

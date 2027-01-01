@@ -20,6 +20,10 @@ Ziel: wieder Muskelmasse aufbauen und fitter werden, mit Körpergewicht, Hanteln
   - Leichte Woche: nach drei überwiegend zu schweren Trainings oder wenn mehrere Übungen schwächer werden.
   - Warnung bei einem Sprung von über 60 Prozent in der Wochenmenge und bei schnellem Gewichtsverlust.
   - Diese Schwellen sind praktische Setzungen, keine Studienwerte.
+- **Was die Rückmeldung bedeutet:** zu leicht heißt, noch vier oder mehr saubere Wiederholungen wären gegangen, genau richtig noch zwei bis drei, zu schwer höchstens eine. Die App vergleicht Vorgabe und Ergebnis und schlägt eine Antwort vor, entscheidet aber nicht. Schmerz ist eine eigene Angabe. Die Grenzen sind praktische Setzungen.
+- **Gewichte gelten immer je Hantel oder Kettlebell.** `n` im Katalog sagt, wie viele man braucht. Vorgaben, Steigerung und Maximalkraft rechnen mit dem Einzelgewicht. Nur das insgesamt bewegte Gewicht nach dem Training zählt beide Hanteln und beide Seiten.
+- **Profil:** Geburtsjahr, Größe, Erfahrung, Beschwerden und Ziel sind freiwillig. Das Alter allein ändert keine Regel. Gewicht und Größe ergeben den Eiweißrichtwert von 1,6 g je kg, höchstens für das Gewicht bei BMI 27.
+- **Keine Fotos.** Niemand wertet sie aus. Der Bauchumfang ist freiwillig und wird alle vier Wochen gemessen. Erst Änderungen ab 2 cm zählen, weil das Maßband streut.
 - **Gerät:** Hanteln und Kettlebell reichen zum Start. Rudern heißt eine Hantel zum Körper ziehen, ein Rudergerät ist nicht nötig. Bänder lohnen sich vor allem für den Zug von oben und lassen sich später freischalten.
 
 | Einheit | Übungen |
@@ -41,7 +45,7 @@ Ziel: wieder Muskelmasse aufbauen und fitter werden, mit Körpergewicht, Hanteln
 
 - **Muskelfigur:** blass heißt kein Training, rot heißt Wochenziel erreicht. Sie zeigt den Trainingsumfang, nicht das Wachstum. Im Verlauf lässt sie sich für jeden Zeitraum ansehen, dann als Schnitt pro Woche.
 - **Rückmeldung mit Grund:** pro Übung und für die ganze Einheit, dazu eine freie Notiz. Gemeldeter Schmerz steht im Coach an erster Stelle.
-- **Chat:** Der Coach kennt Verlauf, Befund und Rückmeldungen. Er kann einen kompletten Plan mit Übungen, Sätzen, Wiederholungen, Gewichten und Pausen vorschlagen und Sätze aus Nachrichten erkennen. Übernommen wird erst auf Tipp. Planvorgaben gelten, bis die Übung einmal gemacht wurde, danach steigert die App selbst. Das Gespräch bleibt auf dem Gerät und ist nicht Teil der Sicherung.
+- **Chat:** Der Coach kennt Verlauf, Befund und Rückmeldungen. Er kann einen kompletten Plan mit Übungen, Sätzen, Wiederholungen, Gewichten und Pausen vorschlagen und Sätze aus Nachrichten erkennen. Übernommen wird erst auf Tipp. Planvorgaben gelten, bis die Übung einmal gemacht wurde, danach steigert die App selbst. Das Gespräch bleibt auf dem Gerät und ist Teil der Sicherung.
 - **Kennzahlen im Coach:** Konsistenz (Trainings gegen Ziel), Fortschritt (Anteil der Übungen mit Steigerung), Balance (Versorgung aller Muskeln), je über vier Wochen.
 - **Der Coach arbeitet auch ohne KI.** Mit API-Schlüssel beurteilt Claude nach dem Training Leistung und Konsistenz und schlägt die nächste Einheit vor. Gewichte sind dabei auf das Anderthalbfache des bisherigen Höchstwerts begrenzt.
 
@@ -69,6 +73,7 @@ Alles liegt in IndexedDB auf dem Gerät. Es gibt kein Konto und keinen Server.
 
 Ein Widget kommt nicht an Daten heran, die im Browser liegen. Deshalb gibt es unter `android/` eine kleine App, die dieselbe Web-App von GitHub Pages zeigt und das Widget mitbringt.
 
+- Das Widget zeigt Übung, Menge und Knopf, ohne Muskelfigur. Ein Tipp auf das Bild öffnet die Anleitung dieser Übung.
 - Das Widget speichert Sätze in der Android-App. Beim nächsten Öffnen holt die Web-App sie ab und bestätigt sie. Erst dann löscht das Widget sie. Jeder Satz hat eine feste ID und kann nicht doppelt landen.
 - Läufe zeichnet ein Android-Dienst auf, auch bei ausgeschaltetem Bildschirm.
 - Änderungen an der Web-App kommen über GitHub Pages von selbst an. Nur Änderungen an `android/` brauchen eine neue APK.

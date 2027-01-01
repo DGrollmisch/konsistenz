@@ -2,9 +2,9 @@
 import { useState, useEffect } from '../vendor/preact.js';
 import { STORES, empty, migrateV2, parseBackup } from './migrate.js';
 import { DEFAULT_PLAN, startWeight } from './plan.js';
-import { byId, MUSCLES } from './catalog.js';
-import { dateKey, addDays } from './dates.js';
-import { valueOf, muscleLoad } from './stats.js';
+import { byId } from './catalog.js';
+import { dateKey } from './dates.js';
+import { valueOf } from './stats.js';
 import * as native from './native.js';
 
 const OLD_KEY = 'konsistenz_v2';
@@ -12,8 +12,8 @@ export const DEFAULT_SETTINGS = {
   goal: 3,
   favs: ['pushup', 'db_row', 'db_curl', 'kb_goblet', 'superman', 'plank', 'kb_swing', 'pushup_close'],
   equipment: ['dumbbell', 'kettlebell'],
-  // Hantel in 1-kg-Schritten, verstellbare Kettlebell. Beides in den Einstellungen änderbar.
-  weights: { dumbbell: Array.from({ length: 24 }, (_, i) => i + 2), kettlebell: [12, 15, 18, 21, 24] },
+  // Hantel in 1-kg-Schritten, Kettlebell in 2,5-kg-Schritten. Beides in den Einstellungen änderbar.
+  weights: { dumbbell: Array.from({ length: 24 }, (_, i) => i + 2), kettlebell: [12, 14.5, 17, 19.5, 22] },
   rest: 75,
   model: 'claude-opus-5-6',
 };
@@ -60,12 +60,14 @@ export const load = async () => {
     });
   }
   const lists = await Promise.all(STORES.map(readAll));
-  const [custom, plan, settings, activeRun, session, nextUp, chat] = await Promise.all(['custom', 'plan', 'settings', 'activeRun', 'session', 'nextUp', 'chat'].map(readKv));
+  const [custom, plan, settings, activeRun, session, nextUp, chat, profile] = await Promise.all(['custom', 'plan', 'settings', 'activeRun', 'session', 'nextUp', 'chat', 'profile'].map(readKv));
   state = {
     ...Object.fromEntries(STORES.map((s, i) => [s, lists[i]])),
     custom: custom || [], plan: plan || DEFAULT_PLAN, settings: { ...DEFAULT_SETTINGS, ...settings },
-    activeRun: activeRun || null, session: session || null, nextUp: nextUp || null, chat: chat || [],
+    activeRun: activeRun || null, session: session || null, nextUp: nextUp || null, chat: chat || [], profile: profile || {},
   };
+  // Die zuerst geschätzten Kettlebell-Stufen durch die richtigen ersetzen, selbst eingetragene bleiben
+  if (state.settings.weights.kettlebell?.join() === '12,15,18,21,24') setSettings({ weights: { ...state.settings.weights, kettlebell: DEFAULT_SETTINGS.weights.kettlebell } });
   navigator.storage?.persist?.().catch(() => {});
   await drainWidget();
   emit();
@@ -143,13 +145,11 @@ function schedulePublish() {
     native.publish({
       at: Date.now(),
       today,
-      count: state.sets.filter((s) => s.date === today).length,
-      // Wochensätze und Ziele je Muskel, damit das Widget die Figur selbst weiterfärben kann
-      load: muscleLoad(state, map, addDays(today, -6), today), target: Object.fromEntries(Object.entries(MUSCLES).map(([k, m]) => [k, m.target])),
       exercises: state.settings.favs.filter((id) => map.has(id)).map((id) => {
         const ex = map.get(id), last = lastSet(id);
         return {
-          id, name: ex.name, metric: ex.metric, load: ex.load, m: ex.m, lo: ex.lo,
+          id, name: ex.name, metric: ex.metric, load: ex.load, n: ex.n || 1,
+          done: state.sets.filter((s) => s.ex === id && s.date === today).length,
           value: last ? valueOf(last) : ex.lo, kg: last?.kg ?? startKg(ex),
           weights: weightsFor(ex),
         };
@@ -162,14 +162,20 @@ function schedulePublish() {
 export const importBackup = async (text) => {
   const { data, skipped } = parseBackup(text);
   const custom = [...state.custom.filter((c) => !data.custom.some((d) => d.id === c.id)), ...data.custom];
+  const settings = { ...state.settings, ...data.settings }, have = new Set(state.chat.map((m) => `${m.ts}${m.role}`));
+  const chat = [...state.chat, ...data.chat.filter((m) => !have.has(`${m.ts}${m.role}`))].sort((a, b) => a.ts - b.ts).slice(-60);
   await tx([...STORES, 'kv'], (t) => {
+    t.objectStore('kv').put(settings, 'settings');
+    t.objectStore('kv').put(chat, 'chat');
+    if (data.nextUp) t.objectStore('kv').put(data.nextUp, 'nextUp');
     STORES.forEach((s) => data[s].forEach((r) => t.objectStore(s).put(r)));
     t.objectStore('kv').put(custom, 'custom');
     if (data.plan) t.objectStore('kv').put(data.plan, 'plan');
+    if (data.profile) t.objectStore('kv').put(data.profile, 'profile');
   });
   const merged = {};
   STORES.forEach((s) => { const ids = new Set(data[s].map((r) => r.id)); merged[s] = [...state[s].filter((r) => !ids.has(r.id)), ...data[s]]; });
-  state = { ...state, ...merged, custom, plan: data.plan || state.plan };
+  state = { ...state, ...merged, custom, plan: data.plan || state.plan, profile: data.profile || state.profile, settings, chat, nextUp: data.nextUp || state.nextUp };
   emit();
   return { sets: data.sets.length, runs: data.runs.length, checkins: data.checkins.length, skipped };
 };

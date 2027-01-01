@@ -14,16 +14,16 @@ import org.json.JSONObject;
 
 /** Gemeinsamer Speicher von Widget und App. Einträge bleiben in "pending", bis die App sie bestätigt hat. */
 final class Data {
-    private static final String DEFAULTS = "{\"load\":{},\"target\":{},\"exercises\":["
-        + ex("pushup", "Liegestütze", "reps", null, 8, 0, "{\"brust\":1,\"trizeps\":0.5,\"schulter_v\":0.5}") + ","
-        + ex("db_row", "Rudern mit einer Hantel", "reps", "dumbbell", 8, 4, "{\"ruecken_o\":1,\"bizeps\":0.5}") + ","
-        + ex("db_curl", "Bizeps-Curls", "reps", "dumbbell", 8, 4, "{\"bizeps\":1,\"unterarme\":0.5}") + ","
-        + ex("kb_goblet", "Goblet Squat", "reps", "kettlebell", 8, 8, "{\"quadrizeps\":1,\"gesaess\":0.5}") + ","
-        + ex("plank", "Unterarmstütz", "secs", null, 30, 0, "{\"bauch\":1}") + "]}";
+    private static final String DEFAULTS = "{\"exercises\":["
+        + ex("pushup", "Liegestütze", "reps", null, 8, 0, 1) + ","
+        + ex("db_row", "Rudern mit einer Hantel", "reps", "dumbbell", 8, 5, 1) + ","
+        + ex("db_curl", "Bizeps-Curls", "reps", "dumbbell", 8, 5, 2) + ","
+        + ex("kb_goblet", "Goblet Squat", "reps", "kettlebell", 8, 12, 1) + ","
+        + ex("plank", "Unterarmstütz", "secs", null, 30, 0, 1) + "]}";
 
-    private static String ex(String id, String name, String metric, String load, int value, int kg, String m) {
+    private static String ex(String id, String name, String metric, String load, int value, int kg, int n) {
         return "{\"id\":\"" + id + "\",\"name\":\"" + name + "\",\"metric\":\"" + metric + "\",\"load\":" + (load == null ? "null" : "\"" + load + "\"")
-            + ",\"value\":" + value + ",\"lo\":" + value + ",\"kg\":" + kg + ",\"weights\":[],\"m\":" + m + "}";
+            + ",\"value\":" + value + ",\"kg\":" + kg + ",\"weights\":[],\"n\":" + n + "}";
     }
 
     private final SharedPreferences p;
@@ -106,7 +106,7 @@ final class Data {
             JSONArray list = pending();
             list.put(new JSONObject().put("id", UUID.randomUUID().toString()).put("ts", System.currentTimeMillis())
                 .put("ex", e.getString("id")).put("value", e.getInt("value")).put("kg", e.isNull("load") ? 0 : e.optDouble("kg", 0))
-                .put("m", e.optJSONObject("m")).put("credit", Math.min(1, e.getInt("value") / Math.max(1.0, e.optDouble("lo", 8)))));
+                .put("date", today()));
             p.edit().putString("pending", list.toString()).commit();
         }
     }
@@ -135,21 +135,15 @@ final class Data {
         }
     }
 
-    /** Farbe je Muskel: 0 blass, 1 Wochenziel erreicht. Noch nicht abgeholte Sätze zählen schon mit. */
-    java.util.Map<String, Float> heat() {
-        JSONObject c = config(), load = c.optJSONObject("load"), target = c.optJSONObject("target");
-        java.util.Map<String, Double> sum = new java.util.HashMap<>();
-        // Stände aus der App gelten sieben Tage, danach wären sie überholt
-        if (load != null && c.optLong("at", 0) > System.currentTimeMillis() - 7 * 864e5)
-            for (java.util.Iterator<String> i = load.keys(); i.hasNext(); ) { String k = i.next(); sum.put(k, load.optDouble(k, 0)); }
+    /** Sätze dieser Übung heute: Stand aus der App plus noch nicht abgeholte. */
+    int doneToday(JSONObject e) {
+        int n = today().equals(config().optString("today")) ? e.optInt("done", 0) : 0;
         JSONArray l = pending();
-        for (int n = 0; n < l.length(); n++) {
-            JSONObject s = l.optJSONObject(n), m = s.optJSONObject("m");
-            if (m != null) for (java.util.Iterator<String> i = m.keys(); i.hasNext(); ) { String k = i.next(); sum.merge(k, m.optDouble(k, 0) * s.optDouble("credit", 1), Double::sum); }
+        for (int i = 0; i < l.length(); i++) {
+            JSONObject s = l.optJSONObject(i);
+            if (today().equals(s.optString("date")) && e.optString("id").equals(s.optString("ex"))) n++;
         }
-        java.util.Map<String, Float> out = new java.util.HashMap<>();
-        for (java.util.Map.Entry<String, Double> e : sum.entrySet()) out.put(e.getKey(), (float) Math.min(1, e.getValue() / (target == null ? 8 : target.optDouble(e.getKey(), 8))));
-        return out;
+        return n;
     }
 
     int flip(String key) {

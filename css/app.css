@@ -39,10 +39,10 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .thumb { display: block; width: 44px; height: 44px; flex: none; color: var(--ink); } .thumb svg { height: 44px; }
 
 /* Schnell eintragen: Übung, Menge, Knopf. Gleiche Dreiteilung wie im Widget */
-.logger { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.15fr) 68px; align-items: stretch; background: var(--card); border-radius: 18px; margin-top: 14px; height: 148px; }
+.logger { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.15fr) 68px; align-items: stretch; background: var(--card); border-radius: 18px; margin-top: 14px; min-height: 148px; }
 .logger > * + * { border-left: 1px solid var(--line); }
 .pickcol { display: grid; grid-template-columns: 1fr 38px; grid-template-rows: 1fr 1fr; }
-.pickcol .what { grid-row: 1 / 3; text-align: center; padding: 10px 0 8px 10px; display: grid; justify-items: center; align-content: center; gap: 4px; min-width: 0; font-size: 13px; font-weight: 600; line-height: 1.2; }
+.pickcol .what { grid-row: 1 / 3; text-align: center; padding: 6px 0 6px 10px; display: grid; justify-items: center; align-content: center; gap: 4px; min-width: 0; font-size: 13px; font-weight: 600; line-height: 1.2; }
 .what .art, .what .body { width: 66px; } .slide { animation: slide .22s ease-out; } @keyframes slide { from { transform: translateY(var(--dir)); opacity: 0; } }
 .arrow { display: grid; place-items: center; color: var(--mute); border-radius: 12px; min-height: 44px; } .arrow:active { color: var(--ink); background: var(--sunk); }
 .amount { display: grid; grid-template-columns: 38px minmax(0, 1fr) 38px; align-items: center; } .amounts { display: grid; }
@@ -69,7 +69,10 @@ nav button { min-height: 58px; font-size: 11px; font-weight: 550; color: var(--m
 .timer { position: sticky; bottom: 78px; background: var(--ink); color: #1a1a1c; border-radius: 12px; padding: 4px 16px; margin-top: 14px; font-weight: 600; z-index: 4; }
 .ok { width: 44px; height: 44px; border-radius: 50%; background: var(--red); color: #fff; display: grid; place-items: center; flex: none; }
 .step { width: 40px; height: 44px; display: grid; place-items: center; color: var(--mute); flex: none; }
-.feel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .feel button { background: var(--sunk); border-radius: 10px; min-height: 44px; font-size: 14px; font-weight: 550; } .feel button.on { background: var(--ink); color: #1a1a1c; }
+.feel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .feel button { background: var(--sunk); border-radius: 10px; min-height: 44px; font-size: 14px; font-weight: 550; } .feel button span { display: block; font-size: 12px; font-weight: 450; line-height: 1.25; margin-top: 2px; opacity: .75; } .feel button { padding: 8px 6px; } .feel button.sug { outline: 1.5px dashed var(--mute); outline-offset: -1.5px; }
+.choose { font-size: 13px; font-weight: 600; line-height: 1.2; min-height: 44px; } .choose span { display: block; color: var(--mute); font-weight: 450; font-size: 12px; margin-top: 2px; text-decoration: underline; text-underline-offset: 2px; }
+.kg.pair .unit { display: block; margin: 3px 0 0; white-space: nowrap; }
+.feel button.on { background: var(--ink); color: #1a1a1c; }
 .hero { font-size: 60px; font-weight: 700; line-height: 1; letter-spacing: -.03em; } .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .score { font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
 .pre { white-space: pre-wrap; } ul, ol { margin: 6px 0 0; padding-left: 20px; } li { margin: 6px 0; }

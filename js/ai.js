@@ -1,8 +1,8 @@
 // Claude-Anbindung. Der Schlüssel bleibt auf dem Gerät und geht nur an api.anthropic.com.
-import { MUSCLES, usable, musclesOf } from './catalog.js';
+import { MUSCLES, usable, musclesOf, gearText } from './catalog.js';
 import { aiSummary, scores } from './stats.js';
 import { nextWorkout, nextTarget, reasonText } from './plan.js';
-import { coachBrief } from './coach.js';
+import { coachBrief, profileBrief } from './coach.js';
 import { okPlan } from './migrate.js';
 import { dateKey, addDays } from './dates.js';
 
@@ -43,13 +43,16 @@ const ask = async ({ model, system, content, messages, schema, effort }) => {
 };
 
 const available = (state, exMap) => new Map([...exMap].filter(([, e]) => usable(e, state.settings.equipment)));
-const exList = (exMap) => [...exMap.values()].map((e) => `${e.id}: ${e.name} (${e.metric === 'secs' ? 'Sekunden' : 'Wiederholungen'}${e.load ? ', mit kg' : ''}; ${musclesOf(e).filter(([, v]) => v >= 0.5).map(([k]) => MUSCLES[k].name).join(', ')})`).join('\n');
+const exList = (exMap) => [...exMap.values()].map((e) => `${e.id}: ${e.name} (${e.metric === 'secs' ? 'Sekunden' : 'Wiederholungen'}${e.load ? `, ${gearText(e)}${e.n === 2 ? ', kg je Hantel' : ''}` : ''}; ${musclesOf(e).filter(([, v]) => v >= 0.5).map(([k]) => MUSCLES[k].name).join(', ')})`).join('\n');
 
 const COACH = `Du bist ein erfahrener, nüchterner Krafttrainer und duzt. Ziel: Kraft und Muskelmasse wieder aufbauen, fitter werden und einen athletischen, ausgewogenen Körper bekommen, zu Hause mit Körpergewicht, Hanteln und Kettlebells. Einstieg nach längerer Pause mit wenig Gewicht. Rahmen: etwa drei Einheiten pro Woche mit je rund 30 Minuten, dazwischen kleine Snacks, dazu Laufen.
 Grundsätze: rund 10 Sätze pro Muskelgruppe und Woche als Ziel, mindestens zweimal pro Woche jede Gruppe, Ziehen mindestens so viel wie Drücken, doppelte Steigerung (erst Wiederholungen, dann Gewicht).
-Denke wie ein Personal Trainer, der die letzten Wochen kennt: Wie lange ist das letzte Training her, welche Muskeln waren dran und sind noch nicht erholt, wie verläuft die Leistung, wo steckt ein Plateau und woran liegt es wahrscheinlich? "trainer_befund" enthält diese Punkte bereits berechnet. Plane keine Hauptübung für Muskeln, die noch nicht erholt sind, und steige nach längerer Pause leichter ein. Bei einem Plateau nenne eine Ursache, die zu den Daten passt, und genau eine Änderung.\nBeurteile ehrlich Leistung und Konsistenz: lobe nur, was die Daten zeigen, und benenne, was fehlt. Die Rückmeldungen leicht, passt und schwer sind wichtig für die nächste Belastung. Übungen vier bis sechs Wochen beibehalten, damit Fortschritt messbar bleibt.\nStütze dich nur auf die Daten. Wenn sie für eine Aussage zu dünn sind, sag das. Keine Diagnosen. Bei Schmerzen, die bleiben oder ausstrahlen, an Arzt oder Physiotherapie verweisen. Schreibe kurz und klar, ohne Floskeln und ohne Markdown.`;
+Denke wie ein Personal Trainer, der die letzten Wochen kennt: Wie lange ist das letzte Training her, welche Muskeln waren dran und sind noch nicht erholt, wie verläuft die Leistung, wo steckt ein Plateau und woran liegt es wahrscheinlich? "trainer_befund" enthält diese Punkte bereits berechnet. Plane keine Hauptübung für Muskeln, die noch nicht erholt sind, und steige nach längerer Pause leichter ein. Bei einem Plateau nenne eine Ursache, die zu den Daten passt, und genau eine Änderung.\nBeurteile ehrlich Leistung und Konsistenz: lobe nur, was die Daten zeigen, und benenne, was fehlt. Die Rückmeldungen leicht, passt und schwer sind wichtig für die nächste Belastung. Übungen vier bis sechs Wochen beibehalten, damit Fortschritt messbar bleibt.\nAlle kg-Angaben gelten je Hantel oder Kettlebell, nie zusammen. Sag in Antworten immer, ob eine oder zwei Hanteln gemeint sind, etwa "2 Hanteln, je 8 kg".
+Die Rückmeldung bedeutet: leicht = noch 4 oder mehr saubere Wiederholungen möglich, passt = noch 2 bis 3, schwer = höchstens noch 1, Vorgabe verfehlt oder Technik unsauber. Auf Zeit: leicht = 15 Sekunden mehr locker möglich, schwer = vorher abgebrochen. "ziel" ist die Vorgabe, "wert" das Geschaffte. Betrachte beides zusammen mit dem Grund.
+Beschwerden gehen vor: Meide passende Übungen und biete eine Alternative. Alter und Größe sind nur Hintergrund, die tatsächliche Leistung zählt mehr. Aus dem Alter allein leitest du keine Einschränkung ab.
+Stütze dich nur auf die Daten. Wenn sie für eine Aussage zu dünn sind, sag das. Keine Diagnosen. Bei Schmerzen, die bleiben oder ausstrahlen, an Arzt oder Physiotherapie verweisen. Schreibe kurz und klar, ohne Floskeln und ohne Markdown.`;
 
-const context = (state, exMap, from, to) => JSON.stringify({ heute: dateKey(), trainingsziel_pro_woche: state.settings.goal, vorhandene_gewichte: state.settings.weights, plan: state.plan, geraete: state.settings.equipment, trainer_befund: coachBrief(state, exMap), kennzahlen_0_bis_100: scores(state, exMap), muskeln: Object.fromEntries(Object.entries(MUSCLES).map(([k, g]) => [k, `${g.name}, Ziel ${g.target} Sätze`])), daten: aiSummary(state, exMap, from, to) });
+const context = (state, exMap, from, to) => JSON.stringify({ heute: dateKey(), person: profileBrief(state), trainingsziel_pro_woche: state.settings.goal, vorhandene_gewichte: state.settings.weights, plan: state.plan, geraete: state.settings.equipment, trainer_befund: coachBrief(state, exMap), kennzahlen_0_bis_100: scores(state, exMap), muskeln: Object.fromEntries(Object.entries(MUSCLES).map(([k, g]) => [k, `${g.name}, Ziel ${g.target} Sätze`])), daten: aiSummary(state, exMap, from, to) });
 
 export const analyse = async (state, exMap, from, to) => {
   const ids = [...new Set(state.sets.filter((s) => s.date >= from && s.date <= to).map((s) => s.ex))].filter((id) => exMap.has(id));
@@ -113,7 +116,7 @@ ${context(state, all, addDays(to, -55), to)}`,
 export const debrief = async (state, all, sum) => {
   const exMap = available(state, all), to = dateKey(), next = nextWorkout(state.plan, state.sessions);
   const basis = next.items.map((i) => { const ex = all.get(i.ex); const last = state.sets.filter((s) => s.ex === i.ex).sort((a, b) => a.ts - b.ts); const day = last.at(-1)?.date; const t = nextTarget(ex, last.filter((s) => s.date === day), ex.load ? state.settings.weights[ex.load] : [], state.settings.equipment); return { ex: i.ex, saetze: i.sets, wert: t.value, kg: t.kg, grund: t.why }; });
-  const heute = sum.sets.map((s) => ({ uebung: all.get(s.ex)?.name, wert: s.secs || s.reps, kg: s.kg, gefuehl: s.feel || null, grund: reasonText(s.feel, s.because) }));
+  const heute = sum.sets.map((s) => ({ uebung: all.get(s.ex)?.name, ziel: s.goal || null, wert: s.secs || s.reps, kg: s.kg, gefuehl: s.feel || null, grund: reasonText(s.feel, s.because) }));
   const out = await ask({
     model: state.settings.model, effort: 'medium', system: COACH,
     content: `${context(state, all, addDays(to, -41), to)}\n\nGerade beendet (${sum.name}, ${Math.round(sum.duration / 60)} Minuten): ${JSON.stringify(heute)}\n\nRückmeldung zur Einheit: ${JSON.stringify(sum.feedback || null)}\n\nNächste Einheit "${next.name}" nach der festen Regel der App: ${JSON.stringify(basis)}\n\nVerfügbare Übungen:\n${exList(exMap)}\n\n"urteil" ist eine kurze Überschrift, "text" höchstens 80 Wörter zu Leistung und Konsistenz. "einheit" ist die nächste Einheit: 4 bis 7 Übungen, höchstens 34 Minuten bei etwa 100 Sekunden pro Satz. Weiche von der Regel nur mit gutem Grund ab und steigere vorsichtig. "wert" sind Wiederholungen oder Sekunden, "pause" Sekunden zwischen den Sätzen, "warum" ein kurzer Satz.`,

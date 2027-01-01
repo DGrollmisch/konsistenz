@@ -29,10 +29,12 @@ public class MainActivity extends Activity {
     private WebView web;
     private boolean failed;
     private String saveContent;
+    private volatile String openExercise = "";
     private ValueCallback<Uri[]> picker;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        remember(getIntent());
         web = new WebView(this);
         web.setBackgroundColor(getColor(R.color.bg));
         FrameLayout root = new FrameLayout(this);
@@ -80,6 +82,13 @@ public class MainActivity extends Activity {
         web.loadUrl(BuildConfig.START_URL);
     }
 
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); remember(i); }
+
+    private void remember(Intent i) {
+        String ex = i == null ? null : i.getStringExtra("ex");
+        if (ex != null) { openExercise = ex; i.removeExtra("ex"); }
+    }
+
     @Override protected void onResume() {
         super.onResume();
         if (failed) { failed = false; web.loadUrl(BuildConfig.START_URL); }
@@ -121,6 +130,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void publish(String json) {
             try { data.publish(json); LogWidget.renderAll(getApplicationContext(), null); } catch (Exception e) { android.util.Log.e("Konsistenz", "publish", e); }
         }
+        @JavascriptInterface public String takeOpen() { String ex = openExercise; openExercise = ""; return ex; }
         @JavascriptInterface public boolean pinWidget() {
             AppWidgetManager m = getSystemService(AppWidgetManager.class);
             return m.isRequestPinAppWidgetSupported() && m.requestPinAppWidget(new ComponentName(MainActivity.this, LogWidget.class), null, null);

@@ -5,6 +5,8 @@ import { dateKey, addDays, weekStart, daysBetween } from './dates.js';
 const sum = (a, f) => a.reduce((s, v) => s + f(v), 0);
 export const valueOf = (s) => (s.secs > 0 ? s.secs : s.reps || 0);
 export const e1rm = (kg, reps) => kg * (1 + Math.min(reps, 20) / 30);
+// Insgesamt bewegtes Gewicht: beide Hanteln und beide Seiten zählen. Nur hier wird zusammengerechnet.
+export const tonnage = (sets, exMap) => sum(sets, (s) => { const ex = exMap.get(s.ex); return ex?.load && s.kg > 0 && s.reps > 0 ? s.kg * (ex.n || 1) * s.reps * (ex.side ? 2 : 1) : 0; });
 export const inRange = (list, from, to) => list.filter((r) => r.date >= from && r.date <= to);
 
 // Ein sehr kurzer Satz zählt anteilig, sonst würden fünf Mini-Sätze wie fünf volle aussehen.
@@ -123,7 +125,7 @@ export const series = (sets, ex) => {
   });
   return {
     unit: ex.metric === 'secs' ? 'Sek.' : weighted ? 'kg' : 'Wdh.',
-    label: ex.metric === 'secs' ? 'Längster Satz' : weighted ? 'Geschätzte Maximalkraft' : 'Bester Satz',
+    label: ex.metric === 'secs' ? 'Längster Satz' : weighted ? (ex.n === 2 ? 'Geschätzte Maximalkraft je Hantel' : 'Geschätzte Maximalkraft') : 'Bester Satz',
     points: [...days.values()].sort((a, b) => (a.date < b.date ? -1 : 1)),
   };
 };

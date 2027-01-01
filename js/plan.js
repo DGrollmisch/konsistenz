@@ -1,5 +1,5 @@
 // Trainingsplan und Coach-Logik ohne KI. Begründung: docs/STRATEGIE.md
-import { CATALOG, musclesOf, MUSCLES, usable } from './catalog.js';
+import { CATALOG, musclesOf, MUSCLES, usable, gearText } from './catalog.js';
 
 // Einstieg mit zwei Sätzen pro Übung. Der Coach baut nach jeder gut verkrafteten Einheit aus (adaptPlan).
 const w = (id, name, list) => ({ id, name, items: list.map((ex) => ({ ex, sets: 2 })) });
@@ -18,9 +18,27 @@ export const FEEL = { leicht: 'Zu leicht', passt: 'Genau richtig', schwer: 'Zu s
 // Woran es lag. Gespeichert am letzten Satz der Übung und an der Einheit.
 export const REASONS = {
   leicht: { gewicht: 'Gewicht zu klein', fit: 'Guter Tag', technik: 'Technik sitzt' },
-  schwer: { gewicht: 'Gewicht zu hoch', kraft: 'Muskel war fertig', technik: 'Technik unsicher', puste: 'Außer Puste', muede: 'Müde oder schlecht geschlafen', schmerz: 'Schmerz' },
+  schwer: { gewicht: 'Gewicht zu hoch', kraft: 'Muskel war fertig', technik: 'Technik unsicher', puste: 'Außer Puste', muede: 'Müde oder schlecht geschlafen' },
 };
-export const reasonText = (feel, list) => (list || []).map((k) => REASONS[feel]?.[k]).filter(Boolean).join(', ');
+export const reasonText = (feel, list) => (list || []).map((k) => (k === 'schmerz' ? 'Hat wehgetan' : REASONS[feel]?.[k])).filter(Boolean).join(', ');
+
+// Was die drei Antworten bedeuten. Gefragt wird nach den Wiederholungen, die noch gegangen wären.
+export const FEEL_HINT = {
+  reps: { leicht: 'noch 4 oder mehr', passt: 'noch 2 bis 3', schwer: 'höchstens noch 1' },
+  secs: { leicht: '15 s mehr wären locker', passt: '5 bis 15 s mehr', schwer: 'Haltung gab nach' },
+  all: { leicht: 'hätte locker mehr gekonnt', passt: 'gefordert, aber sauber', schwer: 'musste abbrechen oder schludern' },
+};
+// Vorschlag aus dem Vergleich von Vorgabe und Ergebnis. Ersetzt die eigene Einschätzung nicht.
+export const suggestFeel = (ex, sets, goal) => {
+  if (!goal || !sets.length) return null;
+  const secs = ex.metric === 'secs', vals = sets.map((s) => (secs ? s.secs : s.reps)), tol = secs ? 5 : 1, unit = (n) => (secs ? 'Sekunden' : n === 1 ? 'Wiederholung' : 'Wiederholungen');
+  const miss = vals.map((v) => goal - v);
+  if (miss[0] >= tol && vals.length > 1) return { feel: 'schwer', text: `Schon im ersten Satz ${miss[0] === 1 ? 'fehlte' : 'fehlten'} ${miss[0]} ${unit(miss[0])}. Das spricht für zu schwer.` };
+  if (Math.max(...miss) > tol) return { feel: 'schwer', text: `Dir fehlten bis zu ${Math.max(...miss)} ${unit(2)} zur Vorgabe. Das spricht für zu schwer.` };
+  if (miss.at(-1) > 0) return { feel: 'passt', text: 'Nur am Ende fehlte ein wenig. Das ist normal und spricht für genau richtig.' };
+  if (vals.every((v) => v - goal >= 3 * tol)) return { feel: 'leicht', text: 'Du lagst in jedem Satz deutlich über der Vorgabe. Das spricht für zu leicht.' };
+  return { feel: null, text: 'Vorgabe geschafft. Jetzt zählt, wie viel noch gegangen wäre.' };
+};
 
 // Vorgaben aus einem Plan gelten, bis die Übung seitdem gemacht wurde. Danach steigert die App selbst weiter.
 export const prescribed = (item, sets) => item.value > 0 && !(item.at && sets.some((s) => s.ex === item.ex && s.ts > item.at));
@@ -50,7 +68,9 @@ export const nextTarget = (ex, lastSets, weights = [], equipment = null) => {
   const kg = ex.load ? Math.max(0, ...valid.map((s) => s.kg || 0)) || null : null;
   const top = valid.filter((s) => !ex.load || (s.kg || 0) === (kg || 0));
   const worst = Math.min(...top.map((s) => s[key]));
-  const feel = [...valid].reverse().find((s) => s.feel)?.feel || 'passt';
+  // Wer die Untergrenze verfehlt, bekommt trotz „leicht“ nicht mehr aufgeladen
+  const said = [...valid].reverse().find((s) => s.feel)?.feel || 'passt';
+  const feel = said === 'leicht' && worst < ex.lo ? 'passt' : said;
   const inc = key === 'secs' ? 5 : 1;
   const variant = (id) => { const v = CATALOG.find((e) => e.id === id); return v && (!equipment || usable(v, equipment)) ? id : null; };
   // Ein Sprung von etwa 8 Prozent passt dazu, wieder unten im Bereich anzufangen. War es leicht, darf es mehr sein.
@@ -111,7 +131,7 @@ export const adaptWorkout = (workout, items, setsOf, exMap, { weights, equipment
     if (t.swap && slot >= 0 && !next.some((n) => n.ex === t.swap)) {
       next[slot] = { ex: t.swap, sets: next[slot].sets, ...(next[slot].rest ? { rest: next[slot].rest } : {}) };
       changes.push(`${exMap.get(t.swap).name} statt ${ex.name}. ${t.why}.`);
-    } else changes.push(`${ex.name}: ${t.value}${ex.metric === 'secs' ? ' Sekunden' : ' Wiederholungen'}${t.kg ? ` mit ${String(t.kg).replace('.', ',')} kg` : ''}. ${t.why}.`);
+    } else changes.push(`${ex.name}: ${t.value}${ex.metric === 'secs' ? ' Sekunden' : ' Wiederholungen'}${t.kg ? `, ${gearText(ex, t.kg)}` : ''}. ${t.why}.`);
   });
   const complete = items.every((it, i) => setsOf(i).length >= it.sets);
   if (hard > rated / 2) {

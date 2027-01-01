@@ -1,5 +1,6 @@
 // Übungskatalog. Jede Variante ist eine eigene Übung, damit Verläufe vergleichbar bleiben.
 // m: Muskeln mit Anteil pro Satz (1 = Hauptarbeit, 0.5 = hilft mit, 0.25 = hält stabil)
+// n: Anzahl der Hanteln oder Kettlebells. kg gilt immer für EIN Gerät, nie für beide zusammen.
 // eq: Gerät   load: 'dumbbell' | 'kettlebell', wenn ein Gewicht notiert wird   up/down: schwerere/leichtere Variante
 // target: Ziel-Sätze pro Woche. Praktische Setzung rund um die etwa 10 Sätze aus der ACSM-Empfehlung.
 export const MUSCLES = {
@@ -23,7 +24,7 @@ export const MUSCLES = {
 export const EQUIPMENT = { dumbbell: 'Hanteln', kettlebell: 'Kettlebell', band: 'Bänder', bar: 'Klimmzugstange' };
 
 const x = (id, name, fam, eq, m, lo, hi, extra = {}) =>
-  ({ id, name, fam, eq, load: eq === 'dumbbell' || eq === 'kettlebell' ? eq : null, m, lo, hi, metric: 'reps', side: false, ...extra });
+  ({ id, name, fam, eq, load: eq === 'dumbbell' || eq === 'kettlebell' ? eq : null, m, lo, hi, n: 1, metric: 'reps', side: false, ...extra });
 const T = { metric: 'secs' };
 const S = { side: true };
 const P = 'Liegestütze', H = 'Hanteln', K = 'Kettlebell', R = 'Rücken ohne Gerät', B = 'Bauch und Rumpf', L = 'Beine ohne Gerät', G = 'Bänder';
@@ -42,21 +43,21 @@ export const CATALOG = [
   x('dip', 'Dips am Stuhl', P, null, { trizeps: 1, brust: 0.5, schulter_v: 0.5 }, 6, 15, { down: 'pushup_close' }),
 
   x('db_row', 'Rudern mit einer Hantel', H, 'dumbbell', { ruecken_o: 1, bizeps: 0.5, schulter_h: 0.5, trapez: 0.25 }, 8, 12, S),
-  x('db_bentrow', 'Rudern vorgebeugt mit zwei Hanteln', H, 'dumbbell', { ruecken_o: 1, bizeps: 0.5, schulter_h: 0.5, trapez: 0.5, ruecken_u: 0.5 }, 8, 12, { down: 'db_row' }),
-  x('db_reversefly', 'Reverse Fly', H, 'dumbbell', { schulter_h: 1, ruecken_o: 0.5, trapez: 0.5 }, 10, 15),
-  x('db_floorpress', 'Bodendrücken', H, 'dumbbell', { brust: 1, trizeps: 0.5, schulter_v: 0.5 }, 8, 12),
-  x('db_press', 'Schulterdrücken', H, 'dumbbell', { schulter_v: 1, trizeps: 0.5, trapez: 0.25 }, 8, 12),
-  x('db_lateral', 'Seitheben', H, 'dumbbell', { schulter_v: 1, trapez: 0.25 }, 10, 15),
-  x('db_curl', 'Bizeps-Curls', H, 'dumbbell', { bizeps: 1, unterarme: 0.5 }, 8, 15),
-  x('db_hammer', 'Hammercurls', H, 'dumbbell', { bizeps: 1, unterarme: 1 }, 8, 15),
+  x('db_bentrow', 'Rudern vorgebeugt mit zwei Hanteln', H, 'dumbbell', { ruecken_o: 1, bizeps: 0.5, schulter_h: 0.5, trapez: 0.5, ruecken_u: 0.5 }, 8, 12, { n: 2, down: 'db_row' }),
+  x('db_reversefly', 'Reverse Fly', H, 'dumbbell', { schulter_h: 1, ruecken_o: 0.5, trapez: 0.5 }, 10, 15, { n: 2 }),
+  x('db_floorpress', 'Bodendrücken', H, 'dumbbell', { brust: 1, trizeps: 0.5, schulter_v: 0.5 }, 8, 12, { n: 2 }),
+  x('db_press', 'Schulterdrücken', H, 'dumbbell', { schulter_v: 1, trizeps: 0.5, trapez: 0.25 }, 8, 12, { n: 2 }),
+  x('db_lateral', 'Seitheben', H, 'dumbbell', { schulter_v: 1, trapez: 0.25 }, 10, 15, { n: 2 }),
+  x('db_curl', 'Bizeps-Curls', H, 'dumbbell', { bizeps: 1, unterarme: 0.5 }, 8, 15, { n: 2 }),
+  x('db_hammer', 'Hammercurls', H, 'dumbbell', { bizeps: 1, unterarme: 1 }, 8, 15, { n: 2 }),
   x('db_concentration', 'Konzentrationscurls', H, 'dumbbell', { bizeps: 1, unterarme: 0.25 }, 8, 15, S),
   x('db_triceps', 'Trizepsstrecken über Kopf', H, 'dumbbell', { trizeps: 1 }, 8, 15),
-  x('db_kickback', 'Trizeps-Kickback', H, 'dumbbell', { trizeps: 1 }, 10, 15),
-  x('db_rdl', 'Rumänisches Kreuzheben', H, 'dumbbell', { beinbeuger: 1, gesaess: 1, ruecken_u: 0.5, unterarme: 0.25 }, 8, 12),
-  x('db_lunge', 'Ausfallschritte', H, 'dumbbell', { quadrizeps: 1, gesaess: 0.5, beinbeuger: 0.5 }, 8, 12, { ...S, down: 'squat', up: 'db_split' }),
-  x('db_split', 'Bulgarische Kniebeuge', H, 'dumbbell', { quadrizeps: 1, gesaess: 1, beinbeuger: 0.25 }, 6, 12, { ...S, down: 'db_lunge' }),
-  x('db_shrug', 'Schulterheben', H, 'dumbbell', { trapez: 1, unterarme: 0.5 }, 10, 15),
-  x('db_renegade', 'Rudern im Liegestütz', H, 'dumbbell', { ruecken_o: 1, bauch_s: 0.5, bauch: 0.5, bizeps: 0.5 }, 6, 10, { ...S, down: 'db_row' }),
+  x('db_kickback', 'Trizeps-Kickback', H, 'dumbbell', { trizeps: 1 }, 10, 15, S),
+  x('db_rdl', 'Rumänisches Kreuzheben', H, 'dumbbell', { beinbeuger: 1, gesaess: 1, ruecken_u: 0.5, unterarme: 0.25 }, 8, 12, { n: 2 }),
+  x('db_lunge', 'Ausfallschritte', H, 'dumbbell', { quadrizeps: 1, gesaess: 0.5, beinbeuger: 0.5 }, 8, 12, { ...S, n: 2, down: 'squat', up: 'db_split' }),
+  x('db_split', 'Bulgarische Kniebeuge', H, 'dumbbell', { quadrizeps: 1, gesaess: 1, beinbeuger: 0.25 }, 6, 12, { ...S, n: 2, down: 'db_lunge' }),
+  x('db_shrug', 'Schulterheben', H, 'dumbbell', { trapez: 1, unterarme: 0.5 }, 10, 15, { n: 2 }),
+  x('db_renegade', 'Rudern im Liegestütz', H, 'dumbbell', { ruecken_o: 1, bauch_s: 0.5, bauch: 0.5, bizeps: 0.5 }, 6, 10, { ...S, n: 2, down: 'db_row' }),
 
   x('kb_swing', 'Kettlebell Swings', K, 'kettlebell', { gesaess: 1, beinbeuger: 1, ruecken_u: 0.5, unterarme: 0.25 }, 12, 20),
   x('kb_goblet', 'Goblet Squat', K, 'kettlebell', { quadrizeps: 1, gesaess: 0.5, bauch: 0.25 }, 8, 15, { down: 'squat', up: 'db_split' }),
@@ -65,7 +66,7 @@ export const CATALOG = [
   x('kb_press', 'Kettlebell Schulterdrücken', K, 'kettlebell', { schulter_v: 1, trizeps: 0.5, bauch_s: 0.25 }, 5, 10, S),
   x('kb_cleanpress', 'Clean & Press', K, 'kettlebell', { schulter_v: 1, gesaess: 0.5, beinbeuger: 0.5, trizeps: 0.5 }, 5, 8, { ...S, down: 'kb_press' }),
   x('kb_snatch', 'Kettlebell Snatch', K, 'kettlebell', { gesaess: 1, beinbeuger: 0.5, schulter_v: 0.5, trapez: 0.5 }, 5, 10, { ...S, down: 'kb_swing' }),
-  x('kb_carry', 'Schweres Tragen', K, 'kettlebell', { unterarme: 1, trapez: 1, bauch_s: 0.5 }, 30, 60, T),
+  x('kb_carry', 'Schweres Tragen', K, 'kettlebell', { unterarme: 1, trapez: 1, bauch_s: 0.5 }, 30, 60, { ...T, ...S }),
   x('kb_sldl', 'Einbeiniges Kreuzheben', K, 'kettlebell', { beinbeuger: 1, gesaess: 1, ruecken_u: 0.25 }, 6, 10, { ...S, down: 'kb_deadlift' }),
   x('kb_twist', 'Russian Twist', K, 'kettlebell', { bauch_s: 1, bauch: 0.5 }, 12, 24),
 
@@ -99,6 +100,16 @@ export const images = (ex) => {
   if (!ex || ex.fam === 'Eigene' || NO_IMG.has(ex.id)) return [];
   return HOLD.has(ex.id) ? [`./img/ex/${ex.id}_b.svg`] : [`./img/ex/${ex.id}_a.svg`, `./img/ex/${ex.id}_b.svg`];
 };
+
+// Gewicht so, wie man es in die Hand nimmt: "2 Hanteln, je 8 kg"
+const fmtKg = (kg) => String(Math.round(kg * 100) / 100).replace('.', ',');
+export const gearText = (ex, kg = null) => {
+  if (!ex?.load) return '';
+  const two = ex.n === 2;
+  const what = ex.load === 'kettlebell' ? (two ? '2 Kettlebells' : '1 Kettlebell') : two ? '2 Hanteln' : '1 Hantel';
+  return kg ? `${what}, ${two ? 'je ' : ''}${fmtKg(kg)} kg` : what;
+};
+export const kgShort = (ex, kg) => (kg ? `${ex?.n === 2 ? '2 × ' : ''}${fmtKg(kg)} kg` : '');
 
 export const byId = (custom = []) => {
   const map = new Map(CATALOG.map((e) => [e.id, e]));

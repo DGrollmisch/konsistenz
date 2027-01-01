@@ -40,7 +40,7 @@ export const GUIDE = {
   kb_press: { s: ['Kettlebell an der Schulter, sie liegt außen am Unterarm.', 'Bauch und Gesäß fest, gerade nach oben drücken.', 'Kontrolliert zurück.'], t: DOWN, f: 'Zur Seite ausweichen.', v: 'Einarmig muss der Rumpf gegenhalten.', n: 'Die Zeichnung zeigt zwei Hanteln. Du drückst eine Kettlebell pro Seite.' },
   kb_cleanpress: { s: ['Kettlebell aus der Hüfte an die Schulter ziehen.', 'Kurz stabil stehen, dann über den Kopf drücken.', 'Zur Schulter, dann zwischen die Beine zurück.'], t: 'Explosiv hoch zur Schulter, ruhig drücken.', f: 'Die Kugel schlägt auf den Unterarm. Näher am Körper führen.', v: 'Ganzkörperübung für Fortgeschrittene. Swings und Drücken vorher beherrschen.' },
   kb_snatch: { s: ['Schwung aus der Hüfte wie beim Swing.', 'Die Kugel nah am Körper hochführen.', 'Oben mit gestrecktem Arm auffangen.'], t: 'Explosiv.', f: 'Zu früh lernen. Die Technik ist anspruchsvoll.', v: 'Die schwerste Kettlebell-Technik hier. Für Muskelaufbau nicht nötig.' },
-  kb_carry: { s: ['Schweres Gewicht in eine oder beide Hände.', 'Aufrecht gehen, Schultern tief, kleine Schritte.', 'Nach der Zeit abstellen und die Seite wechseln.'], t: 'Ruhig gehen, nicht hetzen.', f: 'Zur Gewichtsseite kippen.', v: 'Griffkraft, Nacken und seitlicher Bauch. Einseitig getragen fordert es den Rumpf mehr.' },
+  kb_carry: { s: ['Kettlebell in eine Hand.', 'Aufrecht gehen, Schultern tief, kleine Schritte.', 'Nach der Zeit abstellen und die Seite wechseln.'], t: 'Ruhig gehen, nicht hetzen.', f: 'Zur Gewichtsseite kippen.', v: 'Griffkraft, Nacken und seitlicher Bauch. Einseitig getragen muss der Rumpf gegenhalten.', n: 'Die Zeichnung zeigt zwei Hanteln. Du trägst eine Kettlebell und wechselst die Seite.' },
   kb_sldl: { s: ['Auf einem Bein stehen, Knie leicht gebeugt.', 'Oberkörper vor, freies Bein nach hinten, beides als eine Linie.', 'Über die Hüfte aufrichten.'], t: 'Drei Sekunden runter, ruhig hoch.', f: 'Das Becken dreht auf.', v: 'Wie Kreuzheben, dazu Gleichgewicht. Fordernd auch mit leichtem Gewicht.' },
   kb_twist: { s: ['Sitzen, Oberkörper leicht zurück, Brust offen.', 'Gewicht vor dem Körper halten.', 'Den Brustkorb von Seite zu Seite drehen.'], t: 'Langsam drehen, je Seite eine Sekunde.', f: 'Nur die Arme bewegen.', v: 'Trifft den seitlichen Bauch durch Drehung.' },
 
@@ -69,10 +69,18 @@ export const GUIDE = {
 
 const A = (t, u) => ({ t, u });
 export const LESSONS = [
+  { id: 'gefuehl', title: 'Leicht, richtig oder schwer?', p: [
+    'Frag dich nach dem letzten Satz: Wie viele saubere Wiederholungen wären noch gegangen?',
+    'Zu leicht: noch vier oder mehr. Genau richtig: noch zwei bis drei. Zu schwer: höchstens noch eine, oder du hast die Vorgabe verfehlt, oder die Technik wurde unsauber.',
+    'Bei Übungen auf Zeit zählt die Haltung. Zu leicht: 15 Sekunden mehr wären locker gegangen. Genau richtig: 5 bis 15 Sekunden mehr. Zu schwer: Du hast vorher abgebrochen oder die Haltung gab nach.',
+    'Verfehlte Wiederholungen sind ein starkes Zeichen, aber nicht allein. Fehlt nur im letzten Satz eine, ist das normal. Fehlen schon im ersten Satz welche, war es zu schwer. Trag immer ein, was du wirklich geschafft hast. Die App vergleicht es mit der Vorgabe und macht dir einen Vorschlag.',
+    'Ein schlechter Tag ist kein Rückschritt. Wähle dann „Müde oder schlecht geschlafen“ als Grund, damit der Coach es richtig einordnet.',
+    'Brennen und Anstrengung gehören dazu. Stechender oder ziehender Schmerz im Gelenk nicht. Tippe dann auf „Hat wehgetan“, egal wie leicht es war.',
+    'Am Anfang verschätzt man sich leicht, meist zur vorsichtigen Seite. Nach ein paar Wochen wird das Gefühl genauer.'], src: [] },
   { id: 'aufbau', title: 'So baust du Muskeln auf', p: [
     'Ein Muskel wächst, wenn er regelmäßig etwas mehr leisten muss als gewohnt. Drei Dinge zählen: genug Sätze pro Woche, Sätze, die sich am Ende schwer anfühlen, und eine langsame Steigerung.',
     'Ziel sind rund 10 Sätze pro großer Muskelgruppe und Woche, verteilt auf mindestens zwei Tage. Du startest darunter. Die App erhöht erst, wenn du gut zurechtkommst.',
-    'Beende einen Satz, wenn noch ein bis zwei saubere Wiederholungen möglich wären. Bis zum völligen Versagen musst du nicht gehen.',
+    'Beende einen Satz, wenn noch zwei bis drei saubere Wiederholungen möglich wären. Bis zum völligen Versagen musst du nicht gehen.',
     'Die ersten Fortschritte kommen vor allem, weil dein Nervensystem lernt. Sichtbare Veränderungen dauern meist mehrere Wochen bis Monate.'],
     src: [A('ACSM-Empfehlung 2026', 'https://acsm.org/resistance-training-guidelines-update-2026/')] },
   { id: 'gewicht', title: 'Wie schwer soll es sein?', p: [

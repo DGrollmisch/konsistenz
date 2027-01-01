@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from '../vendor/preact.js';
 import { html, I, Body, Thumb, fmtSet, toast, Seg, Back, Sheet, Picker, LineChart, Bars, MuscleList, Heat } from './ui.js';
-import { EQUIPMENT, MUSCLES, mainMuscle, usable } from './catalog.js';
+import { EQUIPMENT, MUSCLES, gearText } from './catalog.js';
 import { ExerciseSheet, MuscleInfo, Lessons } from './views-learn.js';
 import { useStore, exercises, put, del, setKv, setSettings, makeSet, importBackup, get } from './store.js';
 import { inRange, muscleLoad, heatOf, scores, gains, series, blocks, hourHistogram, weeksBetween, activeDays } from './stats.js';
@@ -9,7 +9,7 @@ import { splits, toGpx } from './geo.js';
 import { makeBackup } from './migrate.js';
 import { saveFile, isNative, pinWidget } from './native.js';
 import * as rec from './run.js';
-import { assess } from './coach.js';
+import { assess, proteinTarget } from './coach.js';
 import * as ai from './ai.js';
 import { DayList } from './views-train.js';
 
@@ -103,9 +103,9 @@ const Proposal = ({ m, onDone }) => {
     onDone({ setsDone: true }); toast(`${n} ${n === 1 ? 'Satz' : 'Sätze'} eingetragen`);
   };
   const takePlan = () => { const old = state.plan, up = state.nextUp; setKv('plan', m.plan); setKv('nextUp', null); onDone({ planDone: true }); toast('Neuer Plan übernommen', { label: 'Rückgängig', run: () => { setKv('plan', old); setKv('nextUp', up); onDone({ planDone: false }); } }); };
-  return html`<div>${m.sets?.length > 0 && html`<div class="offer">${m.sets.map((s) => { const ex = map.get(s.ex); return ex && html`<div class="row between small" style="min-height:30px"><span>${ex.name}${s.daysAgo > 0 && html`<span class="mute"> am ${fmtShort(addDays(dateKey(m.ts), -s.daysAgo))}</span>`}</span><b class="num">${fmtSet({ [ex.metric]: s.value, kg: s.kg })}</b></div>`; })}
+  return html`<div>${m.sets?.length > 0 && html`<div class="offer">${m.sets.map((s) => { const ex = map.get(s.ex); return ex && html`<div class="row between small" style="min-height:30px"><span>${ex.name}${s.daysAgo > 0 && html`<span class="mute"> am ${fmtShort(addDays(dateKey(m.ts), -s.daysAgo))}</span>`}</span><b class="num">${fmtSet({ ex: s.ex, [ex.metric]: s.value, kg: s.kg })}</b></div>`; })}
       <button class="btn main wide" style="margin-top:8px" disabled=${m.setsDone} onClick=${addSets}>${m.setsDone ? 'Eingetragen' : 'Eintragen'}</button></div>`}
-    ${m.plan && html`<div class="offer">${m.plan.map((w) => html`<h3 style="margin-top:10px">${w.name}</h3>${w.items.map((i) => { const ex = map.get(i.ex); return ex && html`<div class="row small" style="padding:6px 0"><${Thumb} ex=${ex} size=${36} /><span class="grow">${ex.name}<span class="mute" style="display:block">${i.why}</span></span><span class="num" style="text-align:right">${i.sets} × ${i.value}${ex.metric === 'secs' ? ' s' : ''}${i.kg ? `, ${num(i.kg, 2)} kg` : ''}<span class="mute" style="display:block">${i.rest} s Pause</span></span></div>`; })}`)}
+    ${m.plan && html`<div class="offer">${m.plan.map((w) => html`<h3 style="margin-top:10px">${w.name}</h3>${w.items.map((i) => { const ex = map.get(i.ex); return ex && html`<div class="row small" style="padding:6px 0"><${Thumb} ex=${ex} size=${36} /><span class="grow">${ex.name}<span class="mute" style="display:block">${i.why}</span></span><span class="num" style="text-align:right">${i.sets} × ${i.value}${ex.metric === 'secs' ? ' s' : ''}${ex.load && i.kg ? html`<span style="display:block">${gearText(ex, i.kg)}</span>` : ''}<span class="mute" style="display:block">${i.rest} s Pause</span></span></div>`; })}`)}
       <button class="btn main wide" style="margin-top:10px" disabled=${m.planDone} onClick=${takePlan}>${m.planDone ? 'Übernommen' : 'Plan übernehmen'}</button></div>`}</div>`;
 };
 
@@ -135,26 +135,44 @@ const Chat = ({ first }) => {
 export const Coach = ({ go, arg }) => {
   const state = useStore(), map = exercises();
   const sc = useMemo(() => scores(state, map), [state.sets, state.runs, state.settings.goal]);
-  const co = useMemo(() => assess(state, map), [state.sets, state.sessions, state.plan, state.checkins, state.runs]), [info, setInfo] = useState(null);
+  const co = useMemo(() => assess(state, map), [state.sets, state.sessions, state.plan, state.checkins, state.runs]), [info, setInfo] = useState(null), [check, setCheck] = useState(false);
+  const checked = state.checkins.some((c) => c.id === weekStart(dateKey())), protein = proteinTarget(state);
   const kpi = (l, v, t) => html`<div><p class="score num">${v === null ? '–' : v}</p><h3>${l}</h3><p class="small mute">${t}</p></div>`;
   const head = html`<h1>Coach</h1><section style="margin-top:16px"><div class="three">${kpi('Konsistenz', sc.konsistenz, sc.konsistenz === null ? 'ab einer Woche Daten' : `${sc.trained} von ${sc.goal} Trainings`)}${kpi('Fortschritt', sc.fortschritt, sc.fortschritt === null ? 'ab vier Tagen je Übung' : 'Anteil der Übungen mit Steigerung')}${kpi('Balance', sc.balance, sc.balance === null ? 'ab einer Woche Daten' : 'wie gut alle Muskeln versorgt sind')}</div><p class="small mute" style="margin-top:10px">Letzte vier Wochen, je bis 100.</p></section>
-    <section class="sec"><h2>${co.day.title}</h2><p style="margin-top:4px">${co.day.text}</p>${co.notes.map((n) => html`<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:14px"><h3>${n.title}</h3><p class="mute" style="margin-top:2px">${n.text}</p>${n.ex && html`<button class="link small" onClick=${() => setInfo(n.ex)}>Übung ansehen</button>`}</div>`)}</section>
-    ${info && html`<${ExerciseSheet} id=${info} onClose=${() => setInfo(null)} />`}`;
+    <section class="sec"><h2>${co.day.title}</h2><p style="margin-top:4px">${co.day.text}</p>${co.notes.map((n) => html`<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:14px"><h3>${n.title}</h3><p class="mute" style="margin-top:2px">${n.text}</p>${n.ex && html`<button class="link small" onClick=${() => setInfo(n.ex)}>Übung ansehen</button>`}</div>`)}
+      <div class="card row between"><div class="grow"><h3>${checked ? 'Check-in für diese Woche erledigt' : 'Check-in dieser Woche'}</h3><p class="small mute">${protein ? `Eiweiß: etwa ${protein} g am Tag` : 'Gewicht und Schlaf, eine Minute'}</p></div><button class="btn" onClick=${() => setCheck(true)}>${checked ? 'Ansehen' : 'Eintragen'}</button></div></section>
+    ${check && html`<${CheckIn} onClose=${() => setCheck(false)} />`}${info && html`<${ExerciseSheet} id=${info} onClose=${() => setInfo(null)} />`}`;
   if (!ai.getKey()) return html`<div>${head}<div class="card stack"><p>Mit einem Claude-API-Schlüssel kannst du mit dem Coach chatten. Er stellt dir einen kompletten Plan mit Übungen, Sätzen, Gewichten und Pausen zusammen, bewertet deine Trainings und trägt Sätze aus deinen Nachrichten ein. Anleitungen, Muskelfigur und angepasste Vorgaben gehen auch ohne.</p><button class="btn main" onClick=${() => go('settings')}>Schlüssel hinterlegen</button></div><${Lessons} /></div>`;
   return html`<div>${arg ? html`<h1>Coach</h1><${Chat} first=${arg} />` : html`${head}<${Chat} />`}<${Lessons} /></div>`;
 };
 
 // ---------- Einstellungen
-const CheckIn = () => {
-  const state = useStore(), id = weekStart(dateKey()), old = state.checkins.find((c) => c.id === id);
-  const [d, setD] = useState(old || { id, weekStart: id, weight: '', waist: '', energy: 7, sleep: 7, motivation: 7, note: '', photoData: null }), [hist, setHist] = useState(false);
+// Wöchentlich nur, was der Coach wirklich nutzt. Bauchumfang freiwillig und alle vier Wochen.
+const CheckIn = ({ onClose }) => {
+  const state = useStore(), today = dateKey(), id = weekStart(today), old = state.checkins.find((c) => c.id === id);
+  const [d, setD] = useState(old || { id, weekStart: id, weight: '', waist: '', energy: 7, sleep: 7, motivation: 7, note: '' });
   const range = (k, l) => html`<label class="field"><span class="row between"><span>${l}</span><b class="num">${d[k]} von 10</b></span><input type="range" min="1" max="10" style="padding:0;accent-color:var(--ink)" value=${d[k]} onInput=${(e) => setD({ ...d, [k]: +e.target.value })} /></label>`;
-  const photo = (e) => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => setD({ ...d, photoData: r.result }); r.readAsDataURL(f); };
-  return html`<div class="card stack"><h2>Wochen-Check-in</h2><div class="row"><label class="field grow">Gewicht in kg<input inputmode="decimal" value=${d.weight} onInput=${(e) => setD({ ...d, weight: e.target.value })} /></label><label class="field grow">Bauch in cm<input inputmode="decimal" value=${d.waist} onInput=${(e) => setD({ ...d, waist: e.target.value })} /></label></div>
-    ${range('energy', 'Energie')}${range('sleep', 'Schlaf')}${range('motivation', 'Motivation')}
-    <label class="field">Notiz<input value=${d.note} onInput=${(e) => setD({ ...d, note: e.target.value })} /></label><label class="field">Foto<input type="file" accept="image/*" onChange=${photo} /></label>${d.photoData && html`<img src=${d.photoData} alt="Foto dieser Woche" style="max-width:100%;border-radius:14px" />`}
-    <button class="btn main" onClick=${() => { put('checkins', d); toast('Check-in gespeichert'); }}>Speichern</button>${state.checkins.length > 0 && html`<button class="link" onClick=${() => setHist(true)}>Frühere Check-ins</button>`}
-    ${hist && html`<${Sheet} title="Check-ins" onClose=${() => setHist(false)}>${[...state.checkins].sort((a, b) => (a.id < b.id ? 1 : -1)).map((c) => html`<div class="card stack tight"><h3>Woche ab ${fmtShort(c.id)}</h3><p class="small mute">${[c.weight && `${c.weight} kg`, c.waist && `Bauch ${c.waist} cm`, `Energie ${c.energy}`, `Schlaf ${c.sleep}`, `Motivation ${c.motivation}`].filter(Boolean).join(', ')}</p>${c.note && html`<p>${c.note}</p>`}${c.photoData && html`<img src=${c.photoData} alt="" style="max-width:100%;border-radius:14px" />`}</div>`)}<//>`}</div>`;
+  const lastWaist = state.checkins.filter((c) => c.waist && c.id !== id).map((c) => c.id).sort().at(-1), wait = lastWaist ? 28 - daysBetween(lastWaist, today) : 0;
+  const save = () => { const w = parseFloat(String(d.weight).replace(',', '.')); if (d.weight && !(w > 30 && w < 300)) { toast('Bitte das Gewicht prüfen.'); return; } put('checkins', d); toast('Check-in gespeichert'); onClose(); };
+  return html`<${Sheet} title="Wöchentlicher Check-in" onClose=${onClose}><div class="stack" style="margin-top:12px">
+    <label class="field">Gewicht in kg<input inputmode="decimal" value=${d.weight} onInput=${(e) => setD({ ...d, weight: e.target.value })} /></label><p class="small mute">Am besten immer morgens vor dem Essen. Einzelne Ausschläge sind meist Wasser, der Verlauf zählt.</p>
+    ${state.settings.waist && (wait > 0 && !d.waist ? html`<p class="small mute">Bauchumfang wieder in ${wait} Tagen. Öfter zu messen zeigt nur Schwankungen.</p>` : html`<label class="field">Bauchumfang in cm<input inputmode="decimal" value=${d.waist} onInput=${(e) => setD({ ...d, waist: e.target.value })} /></label><p class="small mute">Auf Höhe des Bauchnabels, locker ausgeatmet.</p>`)}
+    ${range('sleep', 'Schlaf')}${range('energy', 'Energie')}${range('motivation', 'Motivation')}
+    <label class="field">Notiz<input value=${d.note} onInput=${(e) => setD({ ...d, note: e.target.value })} /></label><button class="btn main" onClick=${save}>Speichern</button>
+    <label class="row small" style="min-height:44px"><input type="checkbox" style="width:20px;height:20px;accent-color:var(--red)" checked=${!!state.settings.waist} onChange=${(e) => setSettings({ waist: e.target.checked })} />Bauchumfang alle vier Wochen mitmessen (freiwillig)</label></div>
+    ${state.checkins.length > 0 && html`<section class="sec"><h2>Bisher</h2>${[...state.checkins].sort((a, b) => (a.id < b.id ? 1 : -1)).map((c) => html`<div style="border-top:1px solid var(--line);padding:12px 0"><h3>Woche ab ${fmtShort(c.id)}</h3><p class="small mute">${[c.weight && `${c.weight} kg`, c.waist && `Bauch ${c.waist} cm`, `Schlaf ${c.sleep}`, `Energie ${c.energy}`, `Motivation ${c.motivation}`].filter(Boolean).join(', ')}</p>${c.note && html`<p class="small">${c.note}</p>`}
+      ${c.photoData && html`<img src=${c.photoData} alt="" style="max-width:100%;border-radius:12px;margin-top:8px" /><button class="link small" onClick=${() => confirm('Dieses Foto löschen?') && put('checkins', { ...c, photoData: null })}>Foto löschen</button>`}</div>`)}</section>`}<//>`;
+};
+
+const Profile = () => {
+  const p = useStore().profile, set = (x) => setKv('profile', { ...get().profile, ...x }), year = +dateKey().slice(0, 4);
+  const int = (v, lo, hi) => { const n = parseInt(v, 10); return n >= lo && n <= hi ? n : null; };
+  return html`<div class="card stack"><h2>Über dich</h2><p class="small mute">Alles freiwillig. Bleibt auf dem Gerät und geht nur an Claude, wenn du ihn fragst.</p>
+    <div class="row"><label class="field grow">Geburtsjahr<input inputmode="numeric" value=${p.born || ''} onChange=${(e) => set({ born: int(e.target.value, year - 100, year - 10) })} /></label><label class="field grow">Größe in cm<input inputmode="numeric" value=${p.height || ''} onChange=${(e) => set({ height: int(e.target.value, 120, 230) })} /></label></div>
+    <label class="field">Erfahrung mit Krafttraining<select value=${p.level || ''} onChange=${(e) => set({ level: e.target.value })}><option value="">keine Angabe</option>${['Neu dabei', 'Früher trainiert, jetzt Wiedereinstieg', 'Seit über einem Jahr regelmäßig'].map((x) => html`<option>${x}</option>`)}</select></label>
+    <label class="field">Beschwerden oder Verletzungen<input value=${p.limits || ''} placeholder="Keine, oder zum Beispiel: Knie rechts" onChange=${(e) => set({ limits: e.target.value.trim() })} /></label>
+    <label class="field">Was willst du erreichen?<input value=${p.wish || ''} placeholder="Breiterer Rücken, 30 Liegestütze" onChange=${(e) => set({ wish: e.target.value.trim() })} /></label>
+    <p class="small mute">Dein Gewicht trägst du im wöchentlichen Check-in beim Coach ein.</p></div>`;
 };
 
 const Weights = ({ kind, label }) => {
@@ -165,22 +183,23 @@ const Weights = ({ kind, label }) => {
 
 export const Settings = ({ go }) => {
   const state = useStore(), s = state.settings, map = exercises();
-  const [key, setKey] = useState(ai.getKey()), [add, setAdd] = useState(false);
+  const [key, setKey] = useState(ai.getKey()), [add, setAdd] = useState(false), [look, setLook] = useState(null);
   const imp = async (e) => { const f = e.target.files[0]; if (!f) return; try { const r = await importBackup(await f.text()); toast(`Übernommen: ${r.sets} Sätze, ${r.runs} Läufe${r.skipped ? `. ${r.skipped} fehlerhafte Einträge ausgelassen` : ''}`); } catch (er) { toast(er.message); } e.target.value = ''; };
   const fav = (i) => { const l = [...s.favs]; [l[i - 1], l[i]] = [l[i], l[i - 1]]; setSettings({ favs: l }); };
   return html`<div><${Back} title="Einstellungen" onBack=${() => go('home')} />
     ${isNative && html`<div class="card stack"><h2>Widget</h2><p class="small mute">Legt den Eintrager auf deinen Startbildschirm.</p><button class="btn main" onClick=${() => { if (!pinWidget()) toast('Bitte lange auf den Startbildschirm drücken und Widgets wählen.'); }}>Widget hinzufügen</button></div>`}
+    <${Profile} />
     <div class="card stack"><h2>Training</h2><label class="field">Trainings pro Woche<select value=${s.goal} onChange=${(e) => setSettings({ goal: +e.target.value })}>${[1, 2, 3, 4, 5, 6].map((n) => html`<option value=${n}>${n}</option>`)}</select></label>
       <label class="field">Pause zwischen Sätzen<select value=${s.rest} onChange=${(e) => setSettings({ rest: +e.target.value })}>${[45, 60, 75, 90, 120, 180].map((n) => html`<option value=${n}>${n} Sekunden</option>`)}</select></label>
       <div class="field">Das habe ich zu Hause${Object.entries(EQUIPMENT).map(([k, l]) => html`<label class="row" style="min-height:40px;color:var(--ink);font-size:16px"><input type="checkbox" style="width:20px;height:20px;accent-color:var(--red)" checked=${s.equipment.includes(k)} onChange=${(e) => setSettings({ equipment: e.target.checked ? [...s.equipment, k] : s.equipment.filter((q) => q !== k) })} />${l}</label>`)}</div>
-      <${Weights} kind="dumbbell" label="Meine Hantelgewichte in kg" /><${Weights} kind="kettlebell" label="Meine Kettlebells in kg" /></div>
+      <${Weights} kind="dumbbell" label="Mögliche Gewichte je Hantel in kg" /><${Weights} kind="kettlebell" label="Meine Kettlebells in kg" /></div>
     <div class="card"><h2>Übungen im Schnelleintrag und Widget</h2>${s.favs.filter((id) => map.has(id)).map((id, i) => html`<div class="row" style="gap:2px"><span class="grow">${map.get(id).name}</span>${i > 0 && html`<button class="step" aria-label="Nach oben" onClick=${() => fav(s.favs.indexOf(id))}><${I} n="lift" /></button>`}${s.favs.length > 1 && html`<button class="step" aria-label="Entfernen" onClick=${() => setSettings({ favs: s.favs.filter((f) => f !== id) })}><${I} n="close" /></button>`}</div>`)}<button class="btn wide" style="margin-top:10px" onClick=${() => setAdd(true)}>Übung hinzufügen</button></div>
-    <${CheckIn} />
     <div class="card stack"><h2>Claude</h2><label class="field">API-Schlüssel<input type="password" autocomplete="off" placeholder="sk-ant-…" value=${key} onInput=${(e) => setKey(e.target.value)} /></label><button class="btn main" onClick=${() => { ai.setKey(key.trim()); toast(key.trim() ? 'Schlüssel gespeichert' : 'Schlüssel entfernt'); }}>Schlüssel speichern</button>
       <label class="field">Modell<select value=${s.model} onChange=${(e) => setSettings({ model: e.target.value })}>${ai.MODELS.map(([v, l]) => html`<option value=${v}>${l}</option>`)}</select></label><p class="small mute">Der Schlüssel bleibt auf diesem Gerät und ist in keiner Sicherung enthalten.</p></div>
     <div class="card stack"><h2>Daten</h2><p class="small mute">${state.sets.length} Sätze, ${state.runs.length} Läufe, ${state.checkins.length} Check-ins. Alles liegt nur auf diesem Gerät.</p>
       <button class="btn main" onClick=${() => saveFile(`konsistenz_${dateKey()}.json`, 'application/json', makeBackup(state))}>Sicherung speichern</button>
+      <p class="small mute">Enthält alles: Verlauf, Plan, nächste Einheit, Gespräch mit dem Coach, Profil und Einstellungen. Nur den API-Schlüssel nicht.</p>
       <label class="field">Sicherung einlesen (ergänzt, löscht nichts)<input type="file" accept=".json,application/json" onChange=${imp} /></label></div>
-    <p class="small mute" style="text-align:center;margin-top:20px">Konsistenz 4.4. Zeichnungen: Bryl Lim, <a href="https://github.com/bryllim/workout-guide" target="_blank" rel="noopener">Workout Guide</a>, teils nach Everkinetic, bearbeitet, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Muskelfigur: Hicham Elabbassi, MIT.</p>
-    ${add && html`<${Picker} onClose=${() => setAdd(false)} onPick=${(id) => { if (!s.favs.includes(id)) setSettings({ favs: [...s.favs, id] }); setAdd(false); }} />`}</div>`;
+    <p class="small mute" style="text-align:center;margin-top:20px">Konsistenz 4.5. Zeichnungen: Bryl Lim, <a href="https://github.com/bryllim/workout-guide" target="_blank" rel="noopener">Workout Guide</a>, teils nach Everkinetic, bearbeitet, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Muskelfigur: Hicham Elabbassi, MIT.</p>
+    ${look && html`<${ExerciseSheet} id=${look} onClose=${() => setLook(null)} />`}${add && html`<${Picker} onInfo=${setLook} onClose=${() => setAdd(false)} onPick=${(id) => { if (!s.favs.includes(id)) setSettings({ favs: [...s.favs, id] }); setAdd(false); }} />`}</div>`;
 };

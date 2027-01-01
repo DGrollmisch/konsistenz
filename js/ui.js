@@ -1,5 +1,5 @@
 import { html, useState, useEffect, useRef } from '../vendor/preact.js';
-import { MUSCLES, FAMILIES, mainMuscle, musclesOf, images, usable } from './catalog.js';
+import { MUSCLES, FAMILIES, mainMuscle, musclesOf, images, usable, gearText, kgShort } from './catalog.js';
 import { BODY } from './bodydata.js';
 import { exercises, get, setKv, newId } from './store.js';
 import { fmtShort, fmtMid, num, addDays, weekStart, dateKey } from './dates.js';
@@ -29,7 +29,7 @@ export const Thumb = ({ ex, size = 44 }) => {
   return html`<span class="thumb" style=${`width:${size}px;height:${size}px`} aria-hidden="true">${img ? html`<${Art} src=${img} />` : html`<${Body} heat=${ex?.m || {}} view=${m ? MUSCLES[m].view : 'front'} h=${size} />`}</span>`;
 };
 export const muscleText = (ex) => musclesOf(ex).filter(([, v]) => v >= 0.5).map(([k]) => MUSCLES[k].name).join(', ');
-export const fmtSet = (s) => `${s.secs ? `${num(s.secs)} s` : num(s.reps)}${s.kg ? ` × ${num(s.kg, 2)} kg` : ''}`;
+export const fmtSet = (s) => `${s.secs ? `${num(s.secs)} s` : num(s.reps)}${s.kg ? ` mit ${kgShort(exercises().get(s.ex), s.kg)}` : ''}`;
 
 // Weiche Trennstellen für schmale Spalten
 export const soft = (name) => name.replace(/(?<=[a-zäöüß]{4})(drücken|heben|stütze|curls|schritte|strecken|beuge|beugen|stütz)/g, '\u00AD$1');
@@ -57,18 +57,19 @@ export const Picker = ({ title = 'Übung wählen', onPick, onClose, onInfo }) =>
     const name = neu.name.trim();
     if (!name) return;
     const secs = neu.metric === 'secs';
-    const ex = { id: `c_${newId()}`, name, fam: 'Eigene', eq: null, load: neu.load || null, m: { [neu.group]: 1 }, lo: secs ? 20 : 8, hi: secs ? 60 : 12, metric: neu.metric, side: false };
+    const ex = { id: `c_${newId()}`, name, fam: 'Eigene', eq: null, load: neu.load.replace('2', '') || null, n: neu.load.endsWith('2') ? 2 : 1, m: { [neu.group]: 1 }, lo: secs ? 20 : 8, hi: secs ? 60 : 12, metric: neu.metric, side: false };
     setKv('custom', [...get().custom, ex]);
     onPick(ex.id);
   };
   return html`<${Sheet} title=${title} onClose=${onClose}>
+    ${onInfo && html`<p class="small mute">Bild antippen für die Anleitung, Namen antippen zum Auswählen.</p>`}
     <input class="text" style="margin-top:10px" placeholder="Name oder Muskel suchen" aria-label="Übung suchen" value=${q} onInput=${(e) => setQ(e.target.value)} />
-    ${FAMILIES.map((f) => { const l = all.filter((e) => e.fam === f); return l.length > 0 && html`<section class="sec"><h2>${f}</h2>${l.map((e) => html`<div class="opt"><button class="row grow" style="text-align:left" onClick=${() => onPick(e.id)}><${Thumb} ex=${e} /><span class="grow">${e.name}<span class="small mute" style="display:block">${muscleText(e)}</span></span></button>${onInfo && html`<button class="link small" onClick=${() => onInfo(e.id)}>Anleitung</button>`}</div>`)}</section>`; })}
+    ${FAMILIES.map((f) => { const l = all.filter((e) => e.fam === f); return l.length > 0 && html`<section class="sec"><h2>${f}</h2>${l.map((e) => html`<div class="opt"><button aria-label=${`Anleitung zu ${e.name}`} onClick=${() => (onInfo || onPick)(e.id)}><${Thumb} ex=${e} size=${52} /></button><button class="row grow" style="text-align:left;min-height:56px" onClick=${() => onPick(e.id)}><span class="grow">${e.name}<span class="small mute" style="display:block">${[gearText(e), muscleText(e)].filter(Boolean).join('. ')}</span></span></button></div>`)}</section>`; })}
     <div class="sec stack">${neu ? html`
       <label class="field">Name<input value=${neu.name} onInput=${(e) => setNeu({ ...neu, name: e.target.value })} /></label>
       <label class="field">Hauptmuskel<select value=${neu.group} onChange=${(e) => setNeu({ ...neu, group: e.target.value })}>${Object.entries(MUSCLES).map(([k, g]) => html`<option value=${k}>${g.name}</option>`)}</select></label>
       <label class="field">Gezählt wird<select value=${neu.metric} onChange=${(e) => setNeu({ ...neu, metric: e.target.value })}><option value="reps">Wiederholungen</option><option value="secs">Sekunden</option></select></label>
-      <label class="field">Gewicht<select value=${neu.load} onChange=${(e) => setNeu({ ...neu, load: e.target.value })}><option value="">ohne</option><option value="dumbbell">Hantel</option><option value="kettlebell">Kettlebell</option></select></label>
+      <label class="field">Gewicht<select value=${neu.load} onChange=${(e) => setNeu({ ...neu, load: e.target.value })}><option value="">ohne</option><option value="dumbbell">eine Hantel</option><option value="dumbbell2">zwei Hanteln</option><option value="kettlebell">Kettlebell</option></select></label>
       <button class="btn main" onClick=${save}>Übung anlegen</button>`
     : html`<button class="btn" onClick=${() => setNeu({ name: q, group: 'brust', metric: 'reps', load: '' })}>Eigene Übung anlegen</button>`}</div>
   <//>`;

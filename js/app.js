@@ -1,8 +1,10 @@
 import { html, render, useState, useEffect } from '../vendor/preact.js';
-import { load, drainWidget, onError, useStore } from './store.js';
+import { load, drainWidget, onError, useStore, exercises } from './store.js';
 import { Toast, toast, I } from './ui.js';
 import { Today, Plan, Session } from './views-train.js';
 import { Run, Stats, Coach, Settings } from './views-more.js';
+import { ExerciseSheet } from './views-learn.js';
+import { takeOpen } from './native.js';
 import { recover, useRun } from './run.js';
 
 const TABS = [['home', 'Heute', 'today'], ['plan', 'Plan', 'plan'], ['run', 'Laufen', 'run'], ['stats', 'Verlauf', 'stats'], ['coach', 'Coach', 'coach']];
@@ -13,18 +15,19 @@ const App = () => {
   const [view, setView] = useState('home'), run = useRun();
   const [arg, setArg] = useState(null);
   const go = (v, a = null) => { setArg(a); setView(v); scrollTo(0, 0); };
+  const [info, setInfo] = useState(() => { const o = takeOpen(); return o && exercises().has(o) ? o : null; });
   const [day, setDay] = useState(new Date().toDateString());
   useEffect(() => onError((m) => toast(m)), []);
   useEffect(() => {
     // Beim Zurückkehren: Widget-Einträge holen und Tageswechsel übernehmen
-    const wake = async () => { if (document.visibilityState !== 'visible') return; setDay(new Date().toDateString()); const n = await drainWidget(); if (n) toast(`${n} ${n === 1 ? 'Satz' : 'Sätze'} aus dem Widget übernommen`); };
+    const wake = async () => { if (document.visibilityState !== 'visible') return; setDay(new Date().toDateString()); const o = takeOpen(); if (o && exercises().has(o)) setInfo(o); const n = await drainWidget(); if (n) toast(`${n} ${n === 1 ? 'Satz' : 'Sätze'} aus dem Widget übernommen`); };
     document.addEventListener('visibilitychange', wake); addEventListener('konsistenz-widget', wake);
     const id = setInterval(() => setDay(new Date().toDateString()), 60000);
     return () => { document.removeEventListener('visibilitychange', wake); removeEventListener('konsistenz-widget', wake); clearInterval(id); };
   }, []);
   const V = VIEWS[view];
   return html`<main key=${view + (view === 'home' ? day : '')}><${V} go=${go} arg=${arg} /></main>
-    <nav aria-label="Bereiche"><div>${TABS.map(([id, l, d]) => { const on = id === view || (id === 'plan' && view === 'session') || (id === 'home' && view === 'settings'); return html`<button class=${on ? 'on' : ''} aria-current=${on ? 'page' : null} onClick=${() => go(id)}><${I} n=${d} />${id === 'run' && run?.status === 'active' ? 'läuft …' : l}</button>`; })}</div></nav><${Toast} />`;
+    <nav aria-label="Bereiche"><div>${TABS.map(([id, l, d]) => { const on = id === view || (id === 'plan' && view === 'session') || (id === 'home' && view === 'settings'); return html`<button class=${on ? 'on' : ''} aria-current=${on ? 'page' : null} onClick=${() => go(id)}><${I} n=${d} />${id === 'run' && run?.status === 'active' ? 'läuft …' : l}</button>`; })}</div></nav>${info && html`<${ExerciseSheet} key=${info} id=${info} onClose=${() => setInfo(null)} />`}<${Toast} />`;
 };
 
 // Zurück-Taste der Android-App: erst Unteransicht schließen, dann zur Startseite, dann App verlassen

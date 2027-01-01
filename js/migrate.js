@@ -5,7 +5,7 @@ import { dateKey } from './dates.js';
 
 export const VERSION = 3;
 export const STORES = ['sets', 'sessions', 'runs', 'activities', 'checkins'];
-export const empty = () => ({ sets: [], sessions: [], runs: [], activities: [], checkins: [], custom: [], plan: null });
+export const empty = () => ({ sets: [], sessions: [], runs: [], activities: [], checkins: [], custom: [], plan: null, profile: null, settings: null, nextUp: null, chat: [] });
 
 const isKey = (k) => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k);
 const numOf = (v) => {
@@ -113,6 +113,20 @@ export const okPlan = (p, ids) => Array.isArray(p) && p.length > 0 && p.every((w
   typeof w.id === 'string' && typeof w.name === 'string' && Array.isArray(w.items) && w.items.length > 0 &&
   w.items.every((i) => ids.has(i.ex) && i.sets >= 1 && i.sets <= 10));
 
+// Nur bekannte Einstellungen mit gültigen Werten übernehmen
+const cleanSettings = (s) => {
+  if (!s || typeof s !== 'object') return null;
+  const o = {}, nums = (a) => Array.isArray(a) && a.every((n) => typeof n === 'number' && n > 0 && n <= 300), strs = (a) => Array.isArray(a) && a.every((x) => typeof x === 'string');
+  if (Number.isInteger(s.goal) && s.goal >= 1 && s.goal <= 7) o.goal = s.goal;
+  if (s.rest >= 10 && s.rest <= 600) o.rest = s.rest;
+  if (strs(s.favs) && s.favs.length) o.favs = s.favs;
+  if (strs(s.equipment)) o.equipment = s.equipment;
+  if (nums(s.weights?.dumbbell) && nums(s.weights?.kettlebell)) o.weights = { dumbbell: s.weights.dumbbell, kettlebell: s.weights.kettlebell };
+  if (/^claude-[a-z0-9-]+$/.test(s.model || '')) o.model = s.model;
+  if (typeof s.waist === 'boolean') o.waist = s.waist;
+  return Object.keys(o).length ? o : null;
+};
+
 // Liest eine Sicherungsdatei (alt oder neu). Wirft bei falschem Format, zählt übersprungene Einträge.
 export const parseBackup = (text) => {
   let raw;
@@ -129,10 +143,17 @@ export const parseBackup = (text) => {
   out.custom = (Array.isArray(data.custom) ? data.custom : []).filter((e) => okExercise(e) || (skipped++, false));
   const ids = new Set([...CATALOG, ...out.custom].map((e) => e.id));
   out.plan = okPlan(data.plan, ids) ? data.plan : null;
+  out.nextUp = data.nextUp && typeof data.nextUp.plan === 'string' && okPlan([{ id: 'x', name: 'x', items: data.nextUp.items }], ids) ? data.nextUp : null;
+  out.settings = cleanSettings(data.settings);
+  out.chat = (Array.isArray(data.chat) ? data.chat : []).filter((m) => m && ['user', 'assistant'].includes(m.role) && typeof m.text === 'string' && m.ts > 0)
+    .map((m) => ({ ...m, sets: Array.isArray(m.sets) ? m.sets.filter((s) => s && ids.has(s.ex) && s.value > 0) : [], plan: okPlan(m.plan, ids) ? m.plan : null }));
+  const pr = data.profile;
+  out.profile = pr && typeof pr === 'object' && !Array.isArray(pr) ? pr : null;
   return { data: out, skipped };
 };
 
+// Alles außer dem API-Schlüssel, der liegt getrennt und bleibt auf dem Gerät
 export const makeBackup = (state) => JSON.stringify({
   app: 'konsistenz', version: VERSION, exportedAt: new Date().toISOString(),
-  data: { ...Object.fromEntries(STORES.map((k) => [k, state[k]])), custom: state.custom, plan: state.plan },
+  data: { ...Object.fromEntries(STORES.map((k) => [k, state[k]])), custom: state.custom, plan: state.plan, profile: state.profile || null, settings: state.settings || null, nextUp: state.nextUp || null, chat: state.chat || [] },
 });

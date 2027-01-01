@@ -101,12 +101,37 @@ export const assess = (state, exMap, today = dateKey()) => {
   // Gemeldete Schmerzen der letzten zwei Wochen gehen vor
   const pain = [...new Set(state.sets.filter((s) => s.date > addDays(today, -14) && s.date <= today && s.because?.includes('schmerz')).map((s) => s.ex))].filter((id) => exMap.has(id));
   pain.forEach((id) => notes.unshift({ kind: 'warn', ex: id, title: `Schmerz bei ${exMap.get(id).name}`, text: 'Lass die Übung aus oder tausche sie, bis sie schmerzfrei geht. Bleibt es oder strahlt es aus, lass es ärztlich ansehen.' }));
+  const waist = state.checkins.map((c) => [c.id, parseFloat(String(c.waist || '').replace(',', '.')), parseFloat(String(c.weight || '').replace(',', '.'))]).filter(([, w, k]) => w > 40 && k > 30).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  if (waist.length >= 2) {
+    // Ein Maßband streut um ein bis zwei Zentimeter, deshalb zählen erst Abstände von vier Wochen und mehr
+    const end = waist.at(-1), start = waist.filter((x) => daysBetween(x[0], end[0]) >= 28).at(-1);
+    if (start && daysBetween(end[0], today) < 42) {
+      const dW = end[1] - start[1], dK = (end[2] / start[2] - 1) * 100;
+      if (dW <= -2 && dK > -1) notes.push({ kind: 'good', title: 'Weniger Bauch bei gleichem Gewicht', text: 'Das spricht dafür, dass du Fett verlierst und Muskeln hältst oder aufbaust.' });
+      else if (dW >= 2 && dK >= 1) notes.push({ kind: 'flat', title: 'Gewicht und Bauch nehmen zu', text: 'Ein Teil davon ist wahrscheinlich Fett. Iss etwas weniger, aber weiter genug Eiweiß.' });
+      else if (dK >= 1 && dW < 2) notes.push({ kind: 'good', title: 'Mehr Gewicht, gleicher Bauch', text: 'Das passt zu Muskelaufbau. Mach so weiter.' });
+    }
+  }
   const kg = state.checkins.map((c) => [c.id, parseFloat(String(c.weight || '').replace(',', '.'))]).filter(([d, w]) => w > 30 && d >= addDays(today, -42)).sort((a, b) => (a[0] < b[0] ? -1 : 1));
   if (kg.length >= 2 && daysBetween(kg[0][0], kg.at(-1)[0]) >= 14) {
     const perWeek = ((kg.at(-1)[1] / kg[0][1] - 1) * 100 * 7) / daysBetween(kg[0][0], kg.at(-1)[0]);
     if (perWeek < -0.75) notes.push({ kind: 'warn', title: 'Du nimmst schnell ab', text: 'So geht leicht auch Muskelmasse verloren. Iss etwas mehr, vor allem genug Eiweiß.' });
   }
   return { day, notes, last, trainings, tired, stuck, trend: mid, deload };
+};
+
+const number = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return n > 0 ? n : null; };
+export const currentWeight = (state) => number([...state.checkins].sort((a, b) => (a.id < b.id ? 1 : -1)).find((c) => number(c.weight) > 30)?.weight);
+export const ageOf = (profile, today = dateKey()) => (profile?.born > 1900 ? +today.slice(0, 4) - profile.born : null);
+// Richtwert 1,6 g je kg. Bei hohem Gewicht zählt höchstens das Gewicht bei BMI 27, sonst würde er zu hoch.
+export const proteinTarget = (state) => {
+  const w = currentWeight(state), h = number(state.profile?.height);
+  if (!w) return null;
+  return Math.round((Math.min(w, h > 120 ? 27 * (h / 100) ** 2 : w) * 1.6) / 5) * 5;
+};
+export const profileBrief = (state, today = dateKey()) => {
+  const p = state.profile || {};
+  return { alter: ageOf(p, today), groesse_cm: number(p.height), gewicht_kg: currentWeight(state), trainingserfahrung: p.level || null, beschwerden: p.limits || null, persoenliches_ziel: p.wish || null, eiweiss_richtwert_g: proteinTarget(state) };
 };
 
 // Dasselbe Wissen in knapper Form für Claude

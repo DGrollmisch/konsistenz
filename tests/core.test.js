@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CATALOG, LEGACY_IDS, MUSCLES, byId, images } from '../js/catalog.js';
-import { DEFAULT_PLAN, SNACKS, nextTarget, nextWorkout, estimateMinutes, adaptWorkout, prescribed } from '../js/plan.js';
+import { CATALOG, LEGACY_IDS, MUSCLES, byId, images, gearText } from '../js/catalog.js';
+import { DEFAULT_PLAN, SNACKS, nextTarget, nextWorkout, estimateMinutes, adaptWorkout, prescribed, suggestFeel } from '../js/plan.js';
 import { migrateV2, parseBackup, makeBackup, okPlan, empty } from '../js/migrate.js';
 import * as st from '../js/stats.js';
 import * as geo from '../js/geo.js';
@@ -272,9 +272,56 @@ test('Feine Gewichtsstufen: leichter Einstieg, sinnvolle Sprünge', () => {
   const w = Array.from({ length: 24 }, (_, i) => i + 2), row = ex.get('db_row');
   assert.equal(nextTarget(row, [], w).kg, 5);
   assert.equal(nextTarget(ex.get('db_lateral'), [], w).kg, 2);
-  assert.equal(nextTarget(ex.get('kb_goblet'), [], [12, 15, 18, 21, 24]).kg, 12);
+  assert.equal(nextTarget(ex.get('kb_goblet'), [], [12, 14.5, 17, 19.5, 22]).kg, 12);
+  assert.equal(nextTarget(ex.get('kb_goblet'), [{ reps: 15, kg: 12 }], [12, 14.5, 17, 19.5, 22]).kg, 14.5);
   assert.equal(nextTarget(row, [{ reps: 12, kg: 5 }], w).kg, 6);
   assert.equal(nextTarget(row, [{ reps: 12, kg: 15 }], w).kg, 17);
   assert.equal(nextTarget(row, [{ reps: 12, kg: 15, feel: 'leicht' }], w).kg, 18);
   assert.equal(nextTarget(row, [{ reps: 12, kg: 24, feel: 'leicht' }], w).kg, 25);
+});
+
+test('Gewichte: je Hantel angezeigt, beide Hanteln im Gesamtgewicht', () => {
+  assert.equal(gearText(ex.get('db_rdl'), 8), '2 Hanteln, je 8 kg');
+  assert.equal(gearText(ex.get('db_row'), 7.5), '1 Hantel, 7,5 kg');
+  assert.equal(gearText(ex.get('kb_goblet'), 12), '1 Kettlebell, 12 kg');
+  assert.equal(gearText(ex.get('pushup'), 0), '');
+  const t = (e) => st.tonnage([{ ex: e, kg: 8, reps: 10 }], ex);
+  assert.deepEqual([t('db_rdl'), t('db_triceps'), t('db_row'), t('db_lunge'), t('pushup')], [160, 80, 160, 320, 0]);
+  CATALOG.filter((e) => !e.load).forEach((e) => assert.equal(e.n, 1, e.id));
+});
+
+test('Rückmeldung: Vorgabe und Ergebnis ergeben einen Vorschlag', () => {
+  const p = ex.get('pushup'), f = (goal, ...r) => suggestFeel(p, r.map((reps) => ({ reps })), goal).feel;
+  assert.equal(f(10, 8, 7), 'schwer');
+  assert.equal(f(10, 10, 9), 'passt');
+  assert.equal(f(10, 10, 6), 'schwer');
+  assert.equal(f(10, 13, 14), 'leicht');
+  assert.equal(f(10, 10, 10), null);
+  assert.equal(suggestFeel(ex.get('plank'), [{ secs: 20 }], 40).feel, 'schwer');
+  assert.equal(nextTarget(p, [{ reps: 5, feel: 'leicht' }]).value, 7, 'unter dem Bereich nicht stärker steigern');
+});
+
+test('Profil: Alter, Eiweiß und Bauchumfang', () => {
+  const s = mkState([], { profile: { born: 1987, height: 180 }, checkins: [{ id: '2026-05-04', weight: '80', waist: '92' }, { id: '2026-06-08', weight: '80,2', waist: '89' }] });
+  assert.equal(co.ageOf(s.profile, '2026-06-10'), 39);
+  assert.equal(co.proteinTarget(s), 130);
+  assert.equal(co.proteinTarget({ ...s, checkins: [{ id: '2026-06-08', weight: '130' }] }), 140);
+  assert.ok(co.assess(s, ex, '2026-06-10').notes.some((n) => n.title === 'Weniger Bauch bei gleichem Gewicht'));
+  assert.deepEqual(parseBackup(makeBackup(s)).data.profile, s.profile);
+});
+
+test('Sicherung enthält Plan, Chat, Einstellungen und nächste Einheit, aber keinen Schlüssel', () => {
+  const s = mkState([], {
+    profile: { born: 1987 }, settings: { goal: 4, rest: 90, favs: ['pushup'], equipment: ['dumbbell'], weights: { dumbbell: [2, 3], kettlebell: [12, 14.5] }, model: 'claude-opus-5-6', waist: true, apikey: 'sk-ant-x' },
+    nextUp: { plan: 'a', items: [{ ex: 'pushup', sets: 3, value: 10 }] }, chat: [{ role: 'user', text: 'Hallo', ts: 5 }, { role: 'assistant', text: 'Hi', ts: 6, sets: [], plan: DEFAULT_PLAN }],
+  });
+  const { data } = parseBackup(makeBackup(s));
+  assert.equal(data.settings.goal, 4); assert.equal(data.settings.apikey, undefined);
+  assert.deepEqual(data.nextUp, s.nextUp); assert.equal(data.chat.length, 2); assert.deepEqual(data.chat[1].plan, DEFAULT_PLAN);
+  assert.deepEqual(data.plan, DEFAULT_PLAN);
+  // ältere Sicherung ohne diese Felder bleibt lesbar, Unsinn fällt weg
+  const old = parseBackup(JSON.stringify({ app: 'konsistenz', version: 3, data: { sets: [], plan: DEFAULT_PLAN } })).data;
+  assert.equal(old.settings, null); assert.deepEqual(old.chat, []);
+  const bad = parseBackup(JSON.stringify({ app: 'konsistenz', version: 3, data: { settings: { goal: 'x', favs: 3, model: 'evil' }, chat: [{ role: 'system', text: 'x', ts: 1 }, 7], nextUp: { plan: 1 } } })).data;
+  assert.equal(bad.settings, null); assert.equal(bad.chat.length, 0); assert.equal(bad.nextUp, null);
 });

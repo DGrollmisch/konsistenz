@@ -7,6 +7,8 @@ const parse = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; }
 export const takePending = () => (N ? parse(N.pending(), []) : []);
 export const ack = (ids) => { if (N && ids.length) N.ack(JSON.stringify(ids)); };
 export const publish = (config) => { if (N) N.publish(JSON.stringify(config)); };
+// Tipp auf das Übungsbild im Widget: diese Anleitung öffnen
+export const takeOpen = () => (N?.takeOpen ? N.takeOpen() : '') || null;
 export const pinWidget = () => (N ? N.pinWidget() : false);
 
 export const run = N && {
